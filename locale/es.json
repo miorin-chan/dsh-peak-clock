@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Reloj de tarifas",
+    "description": "Muestra el tramo tarifario actual de DeepSeek y el tiempo restante hasta el cambio.",
+    "detail": "docs/DETAIL.md"
+  }
+}

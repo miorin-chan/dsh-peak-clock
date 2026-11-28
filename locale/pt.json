@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Relógio tarifário",
+    "description": "Mostra a faixa tarifária atual da DeepSeek e quanto tempo falta para a próxima mudança.",
+    "detail": "docs/DETAIL.md"
+  }
+}

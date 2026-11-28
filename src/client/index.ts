@@ -13,10 +13,16 @@
  * 14:00-18:00 are peak; every other hour, all day Saturday/Sunday, and all
  * Chinese statutory holidays are off-peak.
  */
+import type { Context } from '@deepseek-ai/cordis';
+import type {} from '@deepseek-ai/dsh-client-locale/client';
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client';
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
 import { createElement, useEffect, useState } from 'react';
+import { LABELS, NS, type Label } from './labels.js';
 
-/** Profile entry id / locale namespace; must match package.json and cordis.patch.yml. */
-const ENTRY_ID = 'dsh-peak-clock';
+/** Keep the slot entry id aligned with the unscoped profile row id. */
+const ENTRY_ID = NS;
 /** Slot that allocates the full-width row above the account launcher. */
 const SLOT = 'sidebar.footer.action';
 
@@ -61,38 +67,6 @@ const HOLIDAYS: ReadonlySet<string> = new Set([
 
 /** Outside these years the table cannot decide, so the pill says so instead of guessing. */
 const COVERED_YEARS: readonly number[] = [2026, 2027];
-
-/** Locale dictionary for the pill copy. */
-const COPY: Record<string, Record<string, string>> = {
-  zh: {
-    'state.peak': '峰时',
-    'state.valley': '谷时',
-    'tail.peak': '后转谷',
-    'tail.valley': '后转峰',
-    beijing: '北京时间',
-    uncovered: '节假日表未覆盖',
-    coverage: '只覆盖到',
-    'coverage.tail': '年，请更新插件',
-    'dur.day': '天',
-    'dur.hour': '小时',
-    'dur.min': '分',
-    'dur.sec': '秒',
-  },
-  en: {
-    'state.peak': 'peak',
-    'state.valley': 'off-peak',
-    'tail.peak': ' to off-peak',
-    'tail.valley': ' to peak',
-    beijing: 'Beijing',
-    uncovered: 'no holiday table for',
-    coverage: 'covers through',
-    'coverage.tail': ' — update the plugin',
-    'dur.day': 'd ',
-    'dur.hour': 'h ',
-    'dur.min': 'm ',
-    'dur.sec': 's',
-  },
-};
 
 const CSS = `
 .dsh-pkc {
@@ -181,12 +155,12 @@ function nextChange(ms: number): number | null {
   return null;
 }
 
-type Translate = (key: string) => string;
+type Translate = PillProps['t'];
 
-function tr(t: Translate | undefined, key: string): string {
+function tr(t: Translate | undefined, key: Label): string {
   const value = t?.(key);
   if (typeof value === 'string' && value !== '' && value !== key) return value;
-  return COPY.en[key] ?? key;
+  return LABELS.en[key];
 }
 
 /** Countdown text; the unit words come from the locale dictionary. */
@@ -196,7 +170,7 @@ function formatRemain(ms: number, t: Translate | undefined): string {
   const hours = Math.floor((total % DAY) / HOUR);
   const minutes = Math.floor((total % HOUR) / 60_000);
   const seconds = Math.floor((total % 60_000) / 1000);
-  const unit = (key: string): string => tr(t, key);
+  const unit = (key: Label): string => tr(t, key);
   if (days > 0) return `${days}${unit('dur.day')}${hours}${unit('dur.hour')}`.trim();
   if (hours > 0) return `${hours}${unit('dur.hour')}${minutes}${unit('dur.min')}`.trim();
   if (minutes > 0) return `${minutes}${unit('dur.min')}${seconds}${unit('dur.sec')}`.trim();
@@ -209,20 +183,23 @@ interface SessionSummary {
   retainedBy?: { mainView?: number };
 }
 
-interface SessionsSnapshot {
-  byId?: Record<string, SessionSummary>;
+type SessionsSnapshot = { byId?: Record<string, SessionSummary> };
+type SessionStatus = { running?: boolean };
+type StatusSnapshot = ReadonlyMap<string, SessionStatus> | Record<string, SessionStatus>;
+type SelectorHook<T> = <S>(select: (snapshot: T) => S) => S;
+
+// DSH 0.2.2-rc.5 injects these hooks at runtime, but this consumer's published slot types omit them.
+// Keep the locally observed fields narrow and recheck them when updating the DSH pin.
+interface LiveSidebarProps {
+  usePanelInfo?: SelectorHook<{ activePanelId: string | null }>;
+  useSessions?: SelectorHook<SessionsSnapshot>;
+  useSessionStatus?: SelectorHook<StatusSnapshot>;
 }
 
-interface SessionStatus {
-  running?: boolean;
-}
+type PillProps = PropsRuntime<typeof SLOT> & PropsLocale<typeof NS> & LiveSidebarProps;
 
-type StatusSnapshot = Map<string, SessionStatus> | Record<string, SessionStatus>;
-
-function statusOf(snapshot: StatusSnapshot, id: string): SessionStatus | undefined {
-  const asMap = snapshot as Map<string, SessionStatus>;
-  if (typeof asMap.get === 'function') return asMap.get(id);
-  return (snapshot as Record<string, SessionStatus>)[id];
+function isStatusMap(snapshot: StatusSnapshot): snapshot is ReadonlyMap<string, SessionStatus> {
+  return typeof snapshot.get === 'function';
 }
 
 /**
@@ -242,22 +219,13 @@ function mainSessionRunning(
     (session) => session != null && (session.retainedBy?.mainView ?? 0) > 0,
   );
   if (main === undefined) return false;
-  const status = statusOf(statuses, main.id);
+  const status = isStatusMap(statuses) ? statuses.get(main.id) : statuses[main.id];
   if (status !== undefined) return status.running === true;
   return main.running === true;
 }
 
-interface PillProps {
-  /** False while the sidebar is the 56px rail. */
-  wide?: boolean;
-  usePanelInfo?: (selector: (info: { activePanelId: string | null }) => string | null) => string | null;
-  useSessions?: <S>(selector: (snapshot: SessionsSnapshot) => S) => S;
-  useSessionStatus?: <S>(selector: (snapshot: StatusSnapshot) => S) => S;
-  t?: Translate;
-}
-
 /** Always-visible row: current DeepSeek rate window and the time left in it. */
-function PeakClockPill(props: PillProps): unknown {
+function PeakClockPill(props: PillProps) {
   const wide = props.wide !== false;
   const { usePanelInfo, useSessions, useSessionStatus, t } = props;
 
@@ -311,23 +279,10 @@ function PeakClockPill(props: PillProps): unknown {
   );
 }
 
-interface ClientSlots {
-  inject(owner: string, register: () => unknown): unknown;
-  register(options: Record<string, unknown>, component: unknown): unknown;
-}
-
-interface ClientContext {
-  slots: ClientSlots;
-  locale: {
-    register(namespace: string, dictionaries: Record<string, Record<string, string>>): () => void;
-  };
-  effect(setup: () => (() => void) | void, label?: string): void;
-}
-
 export const inject = ['slots', 'locale'];
 
-export function apply(ctx: ClientContext): void {
-  ctx.effect(() => ctx.locale.register(ENTRY_ID, COPY), `${ENTRY_ID}: locale`);
+export function apply(ctx: Context): void {
+  ctx.effect(() => ctx.locale.register(NS, LABELS), `${ENTRY_ID}: locale`);
 
   ctx.effect(() => {
     const tag = document.createElement('style');
@@ -341,6 +296,6 @@ export function apply(ctx: ClientContext): void {
     name: SLOT,
     id: ENTRY_ID,
     order: 190,
-    locale: ENTRY_ID,
+    locale: NS,
   }, PeakClockPill));
 }

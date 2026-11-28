@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Tarifzeit-Uhr",
+    "description": "Zeigt die aktuelle DeepSeek-Tarifzeit und die verbleibende Zeit bis zum Wechsel an.",
+    "detail": "docs/DETAIL.md"
+  }
+}

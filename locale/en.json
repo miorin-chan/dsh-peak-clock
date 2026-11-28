@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Peak clock",
+    "description": "Shows the current DeepSeek billing window and the time until it changes.",
+    "detail": "docs/DETAIL.md"
+  }
+}

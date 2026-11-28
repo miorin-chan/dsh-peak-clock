@@ -3,3 +3,7 @@ node_modules/
 .DS_Store
 Thumbs.db
 .tmp/
+/index.js
+/client.js
+/lib/
+/scripts/*.mjs

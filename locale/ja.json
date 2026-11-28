@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "ピーク時間帯時計",
+    "description": "DeepSeek の現在の料金時間帯と、次の切り替えまでの残り時間を表示します。",
+    "detail": "docs/DETAIL.md"
+  }
+}

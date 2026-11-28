@@ -1,31 +1,56 @@
 {
-  "name": "dsh-peak-clock",
+  "name": "@miorin/dsh-peak-clock",
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Shows whether DeepSeek tokens are billed at peak or off-peak rates, and how long the current window lasts, above the sidebar account row.",
+  "description": "Shows the current DeepSeek billing window and a countdown to the next one.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
-    "./locale/*.json": "./locale/*.json"
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
   },
   "files": [
     "index.js",
     "client.js",
     "cordis.patch.yml",
     "locale/*.json",
-    "docs"
+    "icon.svg",
+    "README.md",
+    "README.zh.md",
+    "AGENTS.md",
+    "AGENTS.local.md",
+    "docs/README.md",
+    "docs/DETAIL.md",
+    "docs/DETAIL.zh.md"
   ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.5"
+  },
   "scripts": {
-    "build": "node scripts/build.mjs",
+    "build": "npm run build:tools && node scripts/build.mjs",
+    "build:tools": "tsc -p tsconfig.tools.json",
+    "prepare": "npm run build 1>&2",
     "typecheck": "tsc -p tsconfig.json",
-    "test": "node scripts/build.mjs && node test/render.mjs",
-    "check": "npm run typecheck && node scripts/build.mjs --check && node test/render.mjs"
+    "test": "npm run build && npm run test:unit --",
+    "test:unit": "node --test",
+    "check": "npm run build:tools && npm run test:unit && npm run typecheck && node scripts/build.mjs --check && node scripts/sync-types.mjs --check"
   },
   "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-client-locale": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-client-ui-slots": "0.2.2-rc.5",
     "@types/node": "22.20.5",
-    "@types/react": "18.3.12",
-    "typescript": "5.9.3"
+    "@types/react": "18.3.31",
+    "esbuild": "0.28.2",
+    "react": "18.3.1",
+    "typescript": "5.7.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/miorin-chan/dsh-peak-clock.git"
   },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
@@ -34,7 +59,8 @@
       "immediately": true,
       "inject": [
         "@deepseek-ai/dsh-client-locale",
-        "@deepseek-ai/dsh-client-ui-sidebar"
+        "@deepseek-ai/dsh-client-ui-sidebar",
+        "@deepseek-ai/dsh-client-ui-slots"
       ]
     }
   }

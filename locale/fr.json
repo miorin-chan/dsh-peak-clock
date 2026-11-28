@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Horloge tarifaire",
+    "description": "Affiche la plage tarifaire actuelle de DeepSeek et le temps restant avant le changement.",
+    "detail": "docs/DETAIL.md"
+  }
+}
