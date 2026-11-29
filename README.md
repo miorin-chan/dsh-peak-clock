@@ -26,14 +26,15 @@ Configure the display style and timeline countdown in **Plugins** > **Peak clock
 
 ## Screenshots
 
-At a fixed demo time, the Chinese-language UI shows the default timeline style with the countdown capsule enabled.
+Both captures use a fixed demo time: the default timeline with its countdown capsule, then the text style.
 
 ![Sidebar pricing timeline with a countdown to the next rate change](docs/assets/screenshots/main-light.png)
 
 [Dark theme](docs/assets/screenshots/main-dark.png)
 
-Live screenshots of the text display style and the details settings panel are pending (not yet captured
-in this environment).
+![Text style dot, current period, and countdown](docs/assets/screenshots/text-light.png)
+
+[Dark theme](docs/assets/screenshots/text-dark.png)
 
 ## Develop
 

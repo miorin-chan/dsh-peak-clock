@@ -23,13 +23,15 @@
 
 ## 实拍截图
 
-在固定演示时刻，侧栏默认时间线样式显示距离下一次峰谷切换的倒计时胶囊。
+两张图都在固定演示时刻截取，上方是默认时间线样式及其倒计时胶囊，下方是文字样式。
 
-![带有下一次峰谷切换倒计时的侧栏时间条](docs/assets/screenshots/main-light.png)
+![带有下一次峰谷切换倒计时的侧栏时间线](docs/assets/screenshots/main-light.png)
 
 [深色主题](docs/assets/screenshots/main-dark.png)
 
-文字样式与详情页设置面板的实机截图待补（当前环境未启动桌面或 Web GUI 实拍）。
+![文字样式的圆点、当前时段与切换倒计时](docs/assets/screenshots/text-light.png)
+
+[深色主题](docs/assets/screenshots/text-dark.png)
 
 ## 开发与验证
 
