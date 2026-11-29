@@ -53,7 +53,8 @@ export function peakClockPreference(browser: PreferenceBrowser) {
     setStyle(style: DisplayStyle) {
       return isDisplayStyle(style) && write(STYLE_KEY, style)
     },
-    getShowCountdown: () => read(ENABLED_KEY) === 'true',
+    // The switch countdown is on by default; only an explicit opt-out disables it.
+    getShowCountdown: () => read(ENABLED_KEY) !== 'false',
     setShowCountdown: (enabled: boolean) => write(ENABLED_KEY, String(enabled)),
     getTemplate() {
       const stored = read(FORMAT_KEY)?.trim() ?? ''

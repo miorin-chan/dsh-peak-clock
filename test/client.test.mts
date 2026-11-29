@@ -278,37 +278,41 @@ test('registers footer (order 200), bundle config slot, and all 8 locales, then 
   assert.equal(h.dictionaries.size, 0)
 })
 
-test('timeline style is default, hides when collapsed, and renders dot or countdown capsule', () => {
+test('timeline style defaults to the countdown capsule and can fall back to the dot', () => {
   const h = makeHarness()
   // Collapsed sidebar returns null and mounts no timer
   assert.equal(h.renderFooter('2026-11-24T10:30:00+08:00', { wide: false }), null)
   assert.equal(h.resources().timeouts, 0)
 
-  // Expanded sidebar with countdown disabled renders dot + 12h oklab gradient
-  const dotTree = h.renderFooter('2026-11-24T10:30:00+08:00')
-  assert.ok(dotTree)
-  assert.equal((dotTree.props as { className?: string }).className, 'dsh-peak-clock-timeline')
-  const dotChildren = React.Children.toArray((dotTree.props as { children?: React.ReactNode }).children) as React.ReactElement[]
-  const centerDot = dotChildren.find(child => String((child.props as { className?: string }).className).includes('dsh-peak-clock-dot'))
-  assert.ok(centerDot)
-  assert.equal(visibleTextOf(dotTree), '')
-  const styleProp = (dotTree.props as { style?: Record<string, string> }).style ?? {}
+  // Expanded sidebar defaults to the hollow capsule with the localized duration
+  const defaultCapsule = h.renderFooter('2026-11-24T10:30:00+08:00')
+  assert.ok(defaultCapsule)
+  assert.equal((defaultCapsule.props as { className?: string }).className, 'dsh-peak-clock-timeline')
+  const capsuleChildren = React.Children.toArray((defaultCapsule.props as { children?: React.ReactNode }).children) as React.ReactElement[]
+  assert.ok(capsuleChildren.some(child => String((child.props as { className?: string }).className).includes('dsh-peak-clock-countdown')))
+  assert.equal(visibleTextOf(defaultCapsule), '1小时 30分')
+  const styleProp = (defaultCapsule.props as { style?: Record<string, string> }).style ?? {}
   assert.match(styleProp['--dsh-peak-line'] ?? '', /linear-gradient\(in oklab to right/)
-  assert.match(String((dotTree.props as { title?: string }).title), /峰时 · DeepSeek · 北京时间 10:30/)
+  assert.match(String((defaultCapsule.props as { title?: string }).title), /峰时 · DeepSeek · 北京时间 10:30/)
   assert.equal(h.resources().timeouts, 1)
   assert.equal(h.resources().visibilityListeners, 1)
   h.cleanupEffects()
   assert.equal(h.resources().timeouts, 0)
   assert.equal(h.resources().visibilityListeners, 0)
 
-  // Enable countdown + custom template renders capsule
+  // Turning the switch off restores the center dot
   const pref = h.preference()
-  assert.equal(pref.setShowCountdown(true), true)
-  const locCapsule = h.renderFooter('2026-11-24T10:30:00+08:00')
-  assert.ok(locCapsule)
-  assert.equal(visibleTextOf(locCapsule), '1小时 30分')
+  assert.equal(pref.setShowCountdown(false), true)
+  const dotTree = h.renderFooter('2026-11-24T10:30:00+08:00')
+  assert.ok(dotTree)
+  const dotChildren = React.Children.toArray((dotTree.props as { children?: React.ReactNode }).children) as React.ReactElement[]
+  const centerDot = dotChildren.find(child => String((child.props as { className?: string }).className).includes('dsh-peak-clock-dot'))
+  assert.ok(centerDot)
+  assert.equal(visibleTextOf(dotTree), '')
   h.cleanupEffects()
 
+  // Re-enabling the switch with a custom template renders the capsule
+  assert.equal(pref.setShowCountdown(true), true)
   assert.equal(pref.setTemplate('HH:mm'), true)
   const customCapsule = h.renderFooter('2026-11-24T10:30:00+08:00')
   assert.ok(customCapsule)
@@ -365,6 +369,20 @@ test('text style renders peak, valley, holiday, and uncovered states from the un
   h.dispose()
 })
 
+test('the switch countdown is on by default and only an explicit opt-out disables it', () => {
+  const initial = makeHarness()
+  assert.equal(initial.preference().getShowCountdown(), true)
+  initial.dispose()
+
+  const optedOut = makeHarness({ initialStorage: { 'dsh.peak-clock.show-countdown': 'false' } })
+  assert.equal(optedOut.preference().getShowCountdown(), false)
+  optedOut.dispose()
+
+  const unexpected = makeHarness({ initialStorage: { 'dsh.peak-clock.show-countdown': 'unexpected' } })
+  assert.equal(unexpected.preference().getShowCountdown(), true)
+  unexpected.dispose()
+})
+
 test('text style dims only while the visible main conversation runs and keeps a rail dot when collapsed', () => {
   const h = makeHarness({ initialStorage: { 'dsh.peak-clock.display-style': 'text' } })
   const holiday = '2027-01-01T10:00:00+08:00'
@@ -418,6 +436,8 @@ test('settings panel mounts only on bundle config page, shows style selector, an
   assert.match(timelineSerialized, /Button/)
   assert.match(timelineSerialized, /时间线/)
   assert.match(timelineSerialized, /文字/)
+  assert.match(timelineSerialized, /显示峰谷切换倒计时/)
+  assert.match(timelineSerialized, /"checked":true/)
 
   // Switching to text hides timeline-only countdown Switch & Input immediately
   assert.equal(h.preference().setStyle('text'), true)

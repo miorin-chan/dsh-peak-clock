@@ -8,8 +8,8 @@ with two display styles that switch live from the plugin details page:
 
 - **Timeline (default)**: a 12-hour thin line spanning six hours before and after now in the expanded left sidebar.
   Orange marks peak hours, blue marks off-peak hours, and green marks Chinese statutory holidays.
-  A central dot marks now, and can be switched to a hollow countdown capsule with localized or custom formatting (`D`,
-  `H`, `m`, and `[literal]`).
+  A hollow countdown capsule replaces the central dot by default; turn it off in the details page to show the dot,
+  and customize its format (`D`, `H`, `m`, and `[literal]`).
 - **Text**: a single row with a colored dot, current period (peak, off-peak, or holiday), and compact countdown.
   It dims to a hollow ring while the visible main conversation is running, and keeps an accessible dot
   when the sidebar collapses.
