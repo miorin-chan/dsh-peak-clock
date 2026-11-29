@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Peak clock",
-    "description": "Shows the current DeepSeek billing window and the time until it changes.",
+    "description": "Shows DeepSeek peak, off-peak, and holiday hours above the sidebar account row as a 12-hour timeline or a compact text countdown.",
     "detail": "docs/DETAIL.md"
   }
 }

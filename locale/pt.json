@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Relógio tarifário",
-    "description": "Mostra a faixa tarifária atual da DeepSeek e quanto tempo falta para a próxima mudança.",
+    "description": "Mostra acima da conta os horários de pico, fora de pico e feriados da DeepSeek como linha temporal de 12 horas ou contagem em texto.",
     "detail": "docs/DETAIL.md"
   }
 }

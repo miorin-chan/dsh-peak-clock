@@ -2,204 +2,183 @@
  * Client half of dsh-peak-clock.
  *
  * One full-width row above the sidebar account row (`sidebar.footer.action`)
- * showing whether DeepSeek API tokens are billed at peak or off-peak rates
- * right now, plus how long until the next switch.
+ * showing DeepSeek direct API peak, off-peak, and holiday hours.
  *
- * Colour follows attention: idle shows the rate colour (blue off-peak, warm
- * peak); while the visible conversation is running a Turn the colour drops
- * out entirely, so the row cannot compete with the work in progress.
- *
- * Peak rules (Beijing time, DeepSeek direct API): Mon-Fri 09:00-12:00 and
- * 14:00-18:00 are peak; every other hour, all day Saturday/Sunday, and all
- * Chinese statutory holidays are off-peak.
+ * Default display style (`timeline`): a 12-hour color strip centered on now
+ * with an optional hollow countdown capsule, configured on the bundle details page.
+ * Optional display style (`text`): a dot + current period + compact countdown
+ * row that dims while the visible main conversation is running, and collapses
+ * to an accessible dot in the rail sidebar.
  */
-import type { Context } from '@deepseek-ai/cordis';
-import type {} from '@deepseek-ai/dsh-client-locale/client';
-import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
-import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client';
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots';
-import { createElement, useEffect, useState } from 'react';
-import { LABELS, NS, type Label } from './labels.js';
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { createElement, useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { DisplaySettings, peakClockPreference, type PeakClockPreference } from './display-settings.js'
+import { formatCompactRemain, formatDuration, formatDurationTemplate } from './duration.js'
+import { LABELS, NS, tr, type Label } from './labels.js'
+import { LAST_COVERED_YEAR, beijingYear, nextChangeAt, periodAt, timelineAt, type PricingPeriod } from './schedule.js'
 
-/** Keep the slot entry id aligned with the unscoped profile row id. */
-const ENTRY_ID = NS;
-/** Slot that allocates the full-width row above the account launcher. */
-const SLOT = 'sidebar.footer.action';
+const FOOTER_SLOT = 'sidebar.footer.action'
+const CONFIG_SLOT = 'plugins.bundle.config'
+const BUNDLE = '@miorin/dsh-peak-clock'
+const MINUTE = 60_000
+/** Half the width of the blend at each color change. */
+const BLEND = '3px'
+const COLORS = { peak: '#D97757', valley: '#4D6BFE', holiday: '#239668' } satisfies Record<PricingPeriod, string>
+const UNCOVERED_LINE = 'color-mix(in srgb, var(--dsw-alias-label-tertiary) 45%, transparent)'
+/** Line marks keep each period's hue at one OKLCH lightness and a chroma cap, so no color reads heavier on the thin line. */
+const lineColor = (period: PricingPeriod | undefined) =>
+  period === undefined ? UNCOVERED_LINE : `oklch(from ${COLORS[period]} 0.64 min(c, 0.15) h)`
+const beijingClock = new Intl.DateTimeFormat(undefined, {
+  timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
 
-const HOUR = 3_600_000;
-const DAY = 86_400_000;
-/** Beijing is UTC+8 year-round; there is no DST to model. */
-const BJ = 8 * HOUR;
+const STATE_KEY = {
+  peak: 'state.peak',
+  valley: 'state.valley',
+  holiday: 'state.holiday',
+} as const satisfies Record<PricingPeriod, Label>
 
-const PEAK_HOURS: ReadonlyArray<readonly [number, number]> = [
-  [9, 12],
-  [14, 18],
-];
+const TO_KEY = {
+  peak: 'to.peak',
+  valley: 'to.valley',
+  holiday: 'to.holiday',
+} as const satisfies Record<PricingPeriod, Label>
 
-/**
- * Statutory holidays billed as off-peak all day.
- * 2026: 国办发明电〔2025〕7 号. 2027: 国办发明电〔2026〕10 号, published 2026-11-05.
- * Weekends are already off-peak and every 调休 workday falls on a weekend, so
- * only the 放假 dates are listed.
- */
-const HOLIDAYS: ReadonlySet<string> = new Set([
-  // 2026
-  '2026-01-01', '2026-01-02', '2026-01-03',
-  '2026-02-15', '2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19',
-  '2026-02-20', '2026-02-21', '2026-02-22', '2026-02-23',
-  '2026-04-04', '2026-04-05', '2026-04-06',
-  '2026-05-01', '2026-05-02', '2026-05-03', '2026-05-04', '2026-05-05',
-  '2026-06-19', '2026-06-20', '2026-06-21',
-  '2026-09-25', '2026-09-26', '2026-09-27',
-  '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04',
-  '2026-10-05', '2026-10-06', '2026-10-07',
-  // 2027
-  '2027-01-01', '2027-01-02', '2027-01-03',
-  '2027-02-05', '2027-02-06', '2027-02-07', '2027-02-08', '2027-02-09',
-  '2027-02-10', '2027-02-11', '2027-02-12', '2027-02-13',
-  '2027-04-03', '2027-04-04', '2027-04-05',
-  '2027-05-01', '2027-05-02', '2027-05-03', '2027-05-04', '2027-05-05',
-  '2027-06-09',
-  '2027-09-15',
-  '2027-10-01', '2027-10-02', '2027-10-03', '2027-10-04',
-  '2027-10-05', '2027-10-06', '2027-10-07',
-]);
-
-/** Outside these years the table cannot decide, so the pill says so instead of guessing. */
-const COVERED_YEARS: readonly number[] = [2026, 2027];
-
-const CSS = `
-.dsh-pkc {
-  flex: 0 0 100%;
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-inline-size: 0;
-  block-size: 22px;
-  padding-inline: 8px;
-  border-radius: var(--dsw-radius-sm, 6px);
-  font-size: 12px;
-  line-height: 22px;
-  white-space: nowrap;
-  overflow: hidden;
-  cursor: default;
-  color: var(--dsw-alias-label-secondary);
-  font-variant-numeric: tabular-nums;
-  transition: color 160ms ease;
-  --dsh-pkc-valley-color: #4D6BFE;
-  --dsh-pkc-peak-color: #D97757;
-}
-.dsh-pkc-valley { color: var(--dsh-pkc-valley-color); }
-.dsh-pkc-peak { color: var(--dsh-pkc-peak-color); }
-.dsh-pkc-muted { color: var(--dsw-alias-label-tertiary); }
-.dsh-pkc-dot {
-  flex: none;
-  inline-size: 7px;
-  block-size: 7px;
-  border-radius: 50%;
-  background: currentColor;
-  transition: background-color 160ms ease, box-shadow 160ms ease;
-}
-.dsh-pkc-muted .dsh-pkc-dot {
-  background: transparent;
-  box-shadow: inset 0 0 0 1.5px currentColor;
-}
-.dsh-pkc-text { overflow: hidden; text-overflow: ellipsis; }
-.dsh-pkc-rail { justify-content: center; padding-inline: 0; }
-`;
-
-interface BeijingFields {
-  day: string;
-  weekday: number;
-  hour: number;
-  clock: string;
-}
-
-/** Beijing calendar fields for an epoch millisecond. */
-function beijing(ms: number): BeijingFields {
-  const shifted = new Date(ms + BJ);
-  return {
-    day: shifted.toISOString().slice(0, 10),
-    weekday: shifted.getUTCDay(),
-    hour: shifted.getUTCHours(),
-    clock: `${String(shifted.getUTCHours()).padStart(2, '0')}:${String(shifted.getUTCMinutes()).padStart(2, '0')}`,
-  };
-}
-
-function isPeak(ms: number): boolean {
-  const bj = beijing(ms);
-  if (bj.weekday === 0 || bj.weekday === 6) return false;
-  if (HOLIDAYS.has(bj.day)) return false;
-  return PEAK_HOURS.some(([start, end]) => bj.hour >= start && bj.hour < end);
-}
-
-/** Next instant the peak flag flips, or null when nothing within three weeks. */
-function nextChange(ms: number): number | null {
-  const current = isPeak(ms);
-  const shifted = new Date(ms + BJ);
-  const midnight = Date.UTC(
-    shifted.getUTCFullYear(),
-    shifted.getUTCMonth(),
-    shifted.getUTCDate(),
-  );
-  // The longest break plus its weekends stays under two weeks; 21 days is slack.
-  for (let day = 0; day <= 21; day += 1) {
-    for (const edge of [0, 9, 12, 14, 18]) {
-      const candidate = midnight + day * DAY + edge * HOUR - BJ;
-      if (candidate <= ms + 1000) continue;
-      if (isPeak(candidate) !== current) return candidate;
-    }
+const TIMELINE_STYLES = `
+  /* The 0.2.2-rc.5 sidebar footer lays out its slot entries as a flex row. */
+  div:has(> [data-slot="sidebar.footer.action"] > .dsh-peak-clock-timeline) {
+    flex-wrap: wrap;
   }
-  return null;
-}
+  .dsh-peak-clock-timeline {
+    display: grid;
+    grid-template: minmax(14px, auto) / minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    flex: 0 0 100%;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    padding-inline: var(--dsh-sidebar-row-padding, 12px);
+    container-type: inline-size;
+  }
+  .dsh-peak-clock-timeline > span, .dsh-peak-clock-countdown::before { corner-shape: round; }
+  /* The lines, the dot, and the capsule ring share one row-wide gradient, aligned at their start, end, or center. */
+  .dsh-peak-clock-line, .dsh-peak-clock-dot, .dsh-peak-clock-countdown::before {
+    background: var(--dsh-peak-line) left / 100cqi 100% no-repeat;
+  }
+  .dsh-peak-clock-line { block-size: 2px; border-radius: 2px 0 0 2px; }
+  .dsh-peak-clock-line:last-child { border-radius: 0 2px 2px 0; background-position: right; }
+  .dsh-peak-clock-dot, .dsh-peak-clock-countdown::before { background-position: center; }
+  .dsh-peak-clock-dot {
+    inline-size: 7px;
+    block-size: 7px;
+    border-radius: 50%;
+  }
+  .dsh-peak-clock-countdown {
+    position: relative;
+    box-sizing: border-box;
+    max-inline-size: 100cqi;
+    padding-inline: 6px;
+    border-radius: 7px;
+    color: color-mix(in srgb, var(--dsh-peak-period-color) 60%, var(--dsw-alias-label-primary));
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 14px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .dsh-peak-clock-timeline.dsh-peak-clock-muted .dsh-peak-clock-countdown {
+    color: var(--dsw-alias-label-tertiary);
+  }
+  .dsh-peak-clock-countdown::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    padding: 1.5px;
+    border-radius: inherit;
+    mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+    mask-clip: content-box, border-box;
+    mask-composite: exclude;
+  }
+`
 
-type Translate = PillProps['t'];
-
-function tr(t: Translate | undefined, key: Label): string {
-  const value = t?.(key);
-  if (typeof value === 'string' && value !== '' && value !== key) return value;
-  return LABELS.en[key];
-}
-
-/** Countdown text; the unit words come from the locale dictionary. */
-function formatRemain(ms: number, t: Translate | undefined): string {
-  const total = Math.max(0, ms);
-  const days = Math.floor(total / DAY);
-  const hours = Math.floor((total % DAY) / HOUR);
-  const minutes = Math.floor((total % HOUR) / 60_000);
-  const seconds = Math.floor((total % 60_000) / 1000);
-  const unit = (key: Label): string => tr(t, key);
-  if (days > 0) return `${days}${unit('dur.day')}${hours}${unit('dur.hour')}`.trim();
-  if (hours > 0) return `${hours}${unit('dur.hour')}${minutes}${unit('dur.min')}`.trim();
-  if (minutes > 0) return `${minutes}${unit('dur.min')}${seconds}${unit('dur.sec')}`.trim();
-  return `${seconds}${unit('dur.sec')}`.trim();
-}
+const TEXT_STYLES = `
+  div:has(> [data-slot="sidebar.footer.action"] > .dsh-pkc) {
+    flex-wrap: wrap;
+  }
+  .dsh-pkc {
+    flex: 0 0 100%;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-inline-size: 0;
+    block-size: 22px;
+    padding-inline: 8px;
+    border-radius: var(--dsw-radius-sm, 6px);
+    font-size: 12px;
+    line-height: 22px;
+    white-space: nowrap;
+    overflow: hidden;
+    cursor: default;
+    color: var(--dsw-alias-label-secondary);
+    font-variant-numeric: tabular-nums;
+    transition: color 160ms ease;
+    --dsh-pkc-valley-color: ${COLORS.valley};
+    --dsh-pkc-peak-color: ${COLORS.peak};
+    --dsh-pkc-holiday-color: ${COLORS.holiday};
+  }
+  .dsh-pkc-valley { color: var(--dsh-pkc-valley-color); }
+  .dsh-pkc-peak { color: var(--dsh-pkc-peak-color); }
+  .dsh-pkc-holiday { color: var(--dsh-pkc-holiday-color); }
+  .dsh-pkc-muted { color: var(--dsw-alias-label-tertiary); }
+  .dsh-pkc-dot {
+    flex: none;
+    inline-size: 7px;
+    block-size: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    transition: background-color 160ms ease, box-shadow 160ms ease;
+  }
+  .dsh-pkc-muted .dsh-pkc-dot {
+    background: transparent;
+    box-shadow: inset 0 0 0 1.5px currentColor;
+  }
+  .dsh-pkc-text { overflow: hidden; text-overflow: ellipsis; }
+  .dsh-pkc-rail { justify-content: center; padding-inline: 0; }
+`
 
 interface SessionSummary {
-  id: string;
-  running?: boolean;
-  retainedBy?: { mainView?: number };
+  id: string
+  running?: boolean
+  retainedBy?: { mainView?: number }
 }
 
-type SessionsSnapshot = { byId?: Record<string, SessionSummary> };
-type SessionStatus = { running?: boolean };
-type StatusSnapshot = ReadonlyMap<string, SessionStatus> | Record<string, SessionStatus>;
-type SelectorHook<T> = <S>(select: (snapshot: T) => S) => S;
+type SessionsSnapshot = { byId?: Record<string, SessionSummary> }
+type SessionStatus = { running?: boolean }
+type StatusSnapshot = ReadonlyMap<string, SessionStatus> | Record<string, SessionStatus>
+type SelectorHook<T> = <S>(select: (snapshot: T) => S) => S
 
 // DSH 0.2.2-rc.5 injects these hooks at runtime, but this consumer's published slot types omit them.
 // Keep the locally observed fields narrow and recheck them when updating the DSH pin.
 interface LiveSidebarProps {
-  usePanelInfo?: SelectorHook<{ activePanelId: string | null }>;
-  useSessions?: SelectorHook<SessionsSnapshot>;
-  useSessionStatus?: SelectorHook<StatusSnapshot>;
+  usePanelInfo?: SelectorHook<{ activePanelId: string | null }>
+  useSessions?: SelectorHook<SessionsSnapshot>
+  useSessionStatus?: SelectorHook<StatusSnapshot>
 }
 
-type PillProps = PropsRuntime<typeof SLOT> & PropsLocale<typeof NS> & LiveSidebarProps;
+type FooterProps = PropsRuntime<typeof FOOTER_SLOT> & PropsLocale<typeof NS> & LiveSidebarProps & {
+  preference: PeakClockPreference
+}
 
 function isStatusMap(snapshot: StatusSnapshot): snapshot is ReadonlyMap<string, SessionStatus> {
-  return typeof snapshot.get === 'function';
+  return typeof snapshot.get === 'function'
 }
 
 /**
@@ -212,90 +191,174 @@ function mainSessionRunning(
   sessions: SessionsSnapshot | undefined,
   statuses: StatusSnapshot | undefined,
 ): boolean {
-  if (activePanelId !== null && activePanelId !== undefined) return false;
-  if (sessions === undefined || statuses === undefined) return false;
-  const byId = sessions.byId ?? {};
+  if (activePanelId !== null && activePanelId !== undefined) return false
+  if (sessions === undefined || statuses === undefined) return false
+  const byId = sessions.byId ?? {}
   const main = Object.values(byId).find(
-    (session) => session != null && (session.retainedBy?.mainView ?? 0) > 0,
-  );
-  if (main === undefined) return false;
-  const status = isStatusMap(statuses) ? statuses.get(main.id) : statuses[main.id];
-  if (status !== undefined) return status.running === true;
-  return main.running === true;
+    session => session != null && (session.retainedBy?.mainView ?? 0) > 0,
+  )
+  if (main === undefined) return false
+  const status = isStatusMap(statuses) ? statuses.get(main.id) : statuses[main.id]
+  if (status !== undefined) return status.running === true
+  return main.running === true
 }
 
-/** Always-visible row: current DeepSeek rate window and the time left in it. */
-function PeakClockPill(props: PillProps) {
-  const wide = props.wide !== false;
-  const { usePanelInfo, useSessions, useSessionStatus, t } = props;
-
-  const [, tick] = useState(0);
+function PeakClockTimeline({ preference, t }: Pick<FooterProps, 'preference' | 't'>) {
+  const showCountdown = useSyncExternalStore(preference.subscribe, preference.getShowCountdown)
+  const template = useSyncExternalStore(preference.subscribe, preference.getTemplate)
+  const [now, setNow] = useState(Date.now)
   useEffect(() => {
-    const id = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
+    let timer: number
+    const update = () => {
+      const time = Date.now()
+      setNow(time)
+      timer = window.setTimeout(update, MINUTE - time % MINUTE)
+    }
+    const onVisibility = () => {
+      if (document.visibilityState !== 'visible') return
+      window.clearTimeout(timer)
+      update()
+    }
+    update()
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
 
-  // Standard slot props: stable identities, called on every render.
-  const activePanelId = usePanelInfo
-    ? usePanelInfo((info) => info.activePanelId)
-    : null;
-  const sessions = useSessions ? useSessions((snapshot) => snapshot) : undefined;
-  const statuses = useSessionStatus ? useSessionStatus((snapshot) => snapshot) : undefined;
-  const running = mainSessionRunning(activePanelId, sessions, statuses);
-
-  const now = Date.now();
-  const bj = beijing(now);
-  const year = new Date(now + BJ).getUTCFullYear();
-  const className = wide ? 'dsh-pkc' : 'dsh-pkc dsh-pkc-rail';
-  const dot = createElement('span', { className: 'dsh-pkc-dot', 'aria-hidden': true });
-
-  // Without that year's 放假 table the weekday-holiday rule would silently bill
-  // a 元旦 morning as peak, so refuse to colour anything we cannot prove.
-  if (!COVERED_YEARS.includes(year)) {
-    const last = COVERED_YEARS[COVERED_YEARS.length - 1];
-    const text = `${tr(t, 'uncovered')} ${year}`;
-    const caption = `${text} · ${tr(t, 'coverage')} ${last}${tr(t, 'coverage.tail')}`;
-    return createElement(
-      'span',
-      { className: `${className} dsh-pkc-muted`, role: 'img', title: caption, 'aria-label': caption },
-      dot,
-      wide ? createElement('span', { className: 'dsh-pkc-text' }, text) : null,
-    );
+  const { covered, year, period, start, end, segments } = timelineAt(now)
+  if (!covered || period === undefined) {
+    const text = `${tr(t, 'uncovered')} ${year}`
+    const caption = `${text} · ${tr(t, 'coverage')} ${LAST_COVERED_YEAR}${tr(t, 'coverage.tail')}`
+    return createElement('div', {
+      className: 'dsh-peak-clock-timeline dsh-peak-clock-muted',
+      role: 'img',
+      title: caption,
+      'aria-label': caption,
+      style: {
+        '--dsh-peak-period-color': 'var(--dsw-alias-label-tertiary)',
+        '--dsh-peak-line': `linear-gradient(to right, ${UNCOVERED_LINE}, ${UNCOVERED_LINE})`,
+      } as CSSProperties,
+    },
+      createElement('style', null, TIMELINE_STYLES),
+      createElement('span', { className: 'dsh-peak-clock-line', 'aria-hidden': true }),
+      createElement('span', { className: 'dsh-peak-clock-countdown', 'aria-hidden': true }, text),
+      createElement('span', { className: 'dsh-peak-clock-line', 'aria-hidden': true }),
+    )
   }
 
-  const peak = isPeak(now);
-  const next = nextChange(now);
-  const state = tr(t, peak ? 'state.peak' : 'state.valley');
-  const remain = next === null ? '' : formatRemain(next - now, t);
-  const tail = next === null ? '' : `${remain}${tr(t, peak ? 'tail.peak' : 'tail.valley')}`;
-  const caption = `${state} · DeepSeek · ${tr(t, 'beijing')} ${bj.clock}${tail === '' ? '' : ` · ${tail}`}`;
-  const tone = running ? 'dsh-pkc-muted' : peak ? 'dsh-pkc-peak' : 'dsh-pkc-valley';
-
-  return createElement(
-    'span',
-    { className: `${className} ${tone}`, role: 'img', title: caption, 'aria-label': caption },
-    dot,
-    wide ? createElement('span', { className: 'dsh-pkc-text' }, tail === '' ? state : `${state} · ${tail}`) : null,
-  );
+  const percent = (at: number) => 100 * (at - start) / (end - start)
+  // Neighboring colors blend across BLEND centered on each change; the outer ends keep their color.
+  const stops = segments.map(segment =>
+    `${lineColor(segment.period)} calc(${percent(segment.start)}% + ${BLEND}) calc(${percent(segment.end)}% - ${BLEND})`)
+  const next = showCountdown ? nextChangeAt(now) : undefined
+  const minutes = next === undefined ? undefined : Math.ceil((next - now) / MINUTE)
+  const lookup = (key: Label, values?: Record<string, string | number>) => tr(t, key, values)
+  const duration = minutes === undefined ? undefined : formatDuration(minutes, lookup)
+  const custom = minutes === undefined || template === '' ? undefined : formatDurationTemplate(minutes, template)
+  const caption = [
+    tr(t, period), 'DeepSeek', `${tr(t, 'beijing')} ${beijingClock.format(now)}`,
+    ...(duration === undefined ? [] : [tr(t, 'remaining', { duration })]),
+  ].join(' · ')
+  const intervals = segments.map(segment => {
+    const label = segment.period === undefined
+      ? `${tr(t, 'uncovered')} ${beijingYear(segment.start)}`
+      : tr(t, segment.period)
+    return `${beijingClock.format(segment.start)}–${beijingClock.format(segment.end)} ${label}`
+  })
+  return createElement('div', {
+    className: 'dsh-peak-clock-timeline',
+    role: 'img',
+    title: caption,
+    'aria-label': `${caption} · ${intervals.join(' · ')}`,
+    style: {
+      '--dsh-peak-period-color': COLORS[period],
+      '--dsh-peak-line': `linear-gradient(in oklab to right, ${stops.join(', ')})`,
+    } as CSSProperties,
+  },
+    createElement('style', null, TIMELINE_STYLES),
+    createElement('span', { className: 'dsh-peak-clock-line', 'aria-hidden': true }),
+    createElement('span', {
+      className: duration === undefined ? 'dsh-peak-clock-dot' : 'dsh-peak-clock-countdown',
+      'aria-hidden': true,
+    }, custom ?? duration),
+    createElement('span', { className: 'dsh-peak-clock-line', 'aria-hidden': true }),
+  )
 }
 
-export const inject = ['slots', 'locale'];
+function PeakClockText(props: FooterProps) {
+  const wide = props.wide !== false
+  const { usePanelInfo, useSessions, useSessionStatus, t } = props
+
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const id = setInterval(() => tick(n => n + 1), 1000)
+    return () => clearInterval(id)
+  }, [])
+
+  // Standard slot props: stable identities, called on every render.
+  const activePanelId = usePanelInfo ? usePanelInfo(info => info.activePanelId) : null
+  const sessions = useSessions ? useSessions(snapshot => snapshot) : undefined
+  const statuses = useSessionStatus ? useSessionStatus(snapshot => snapshot) : undefined
+  const running = mainSessionRunning(activePanelId, sessions, statuses)
+
+  const now = Date.now()
+  const year = beijingYear(now)
+  const period = periodAt(now)
+  const className = wide ? 'dsh-pkc' : 'dsh-pkc dsh-pkc-rail'
+  const dot = createElement('span', { className: 'dsh-pkc-dot', 'aria-hidden': true })
+
+  // Without that year's holiday table we refuse to classify or color any period.
+  if (period === undefined) {
+    const text = `${tr(t, 'uncovered')} ${year}`
+    const caption = `${text} · ${tr(t, 'coverage')} ${LAST_COVERED_YEAR}${tr(t, 'coverage.tail')}`
+    return createElement(
+      'div',
+      { className: `${className} dsh-pkc-muted`, role: 'img', title: caption, 'aria-label': caption },
+      createElement('style', null, TEXT_STYLES),
+      dot,
+      wide ? createElement('span', { className: 'dsh-pkc-text' }, text) : null,
+    )
+  }
+
+  const next = nextChangeAt(now)
+  const nextPeriod = next === undefined ? undefined : periodAt(next)
+  const state = tr(t, STATE_KEY[period])
+  const lookup = (key: Label, values?: Record<string, string | number>) => tr(t, key, values)
+  const remain = next === undefined ? '' : formatCompactRemain(next - now, lookup)
+  const tail = next === undefined || nextPeriod === undefined ? '' : `${remain}${tr(t, TO_KEY[nextPeriod])}`
+  const caption = `${state} · DeepSeek · ${tr(t, 'beijing')} ${beijingClock.format(now)}${tail === '' ? '' : ` · ${tail}`}`
+  const tone = running ? 'dsh-pkc-muted' : `dsh-pkc-${period}`
+
+  return createElement(
+    'div',
+    { className: `${className} ${tone}`, role: 'img', title: caption, 'aria-label': caption },
+    createElement('style', null, TEXT_STYLES),
+    dot,
+    wide ? createElement('span', { className: 'dsh-pkc-text' }, tail === '' ? state : `${state} · ${tail}`) : null,
+  )
+}
+
+function PeakClockFooter(props: FooterProps) {
+  const style = useSyncExternalStore(props.preference.subscribe, props.preference.getStyle)
+  if (style === 'text') return createElement(PeakClockText, props)
+  return props.wide === false ? null : createElement(PeakClockTimeline, { preference: props.preference, t: props.t })
+}
+
+export const inject = ['slots', 'locale']
 
 export function apply(ctx: Context): void {
-  ctx.effect(() => ctx.locale.register(NS, LABELS), `${ENTRY_ID}: locale`);
-
-  ctx.effect(() => {
-    const tag = document.createElement('style');
-    tag.dataset.plugin = ENTRY_ID;
-    tag.textContent = CSS;
-    document.head.appendChild(tag);
-    return () => { tag.remove(); };
-  }, `${ENTRY_ID}: styles`);
-
-  ctx.slots.inject(SLOT, () => ctx.slots.register({
-    name: SLOT,
-    id: ENTRY_ID,
-    order: 190,
-    locale: NS,
-  }, PeakClockPill));
+  const preference = peakClockPreference(window)
+  ctx.effect(() => ctx.locale.register(NS, LABELS), `${NS}: locale`)
+  ctx.slots.inject(FOOTER_SLOT, () => ctx.slots.register(
+    { name: FOOTER_SLOT, id: NS, order: 200, locale: NS },
+    (props: PropsRuntime<typeof FOOTER_SLOT> & PropsLocale<typeof NS> & LiveSidebarProps) =>
+      createElement(PeakClockFooter, { ...props, preference }),
+  ))
+  ctx.slots.inject(CONFIG_SLOT, () => ctx.slots.register(
+    { name: CONFIG_SLOT, key: BUNDLE, locale: NS },
+    ({ view, t }: PropsRuntime<typeof CONFIG_SLOT> & PropsLocale<typeof NS>) =>
+      view === 'page' ? createElement(DisplaySettings, { preference, t }) : null,
+  ))
 }

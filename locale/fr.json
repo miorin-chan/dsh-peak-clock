@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Horloge tarifaire",
-    "description": "Affiche la plage tarifaire actuelle de DeepSeek et le temps restant avant le changement.",
+    "description": "Affiche au-dessus du compte les heures pleines, creuses et fériées de DeepSeek en frise sur 12 heures ou en compte à rebours texte.",
     "detail": "docs/DETAIL.md"
   }
 }

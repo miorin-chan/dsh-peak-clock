@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Reloj de tarifas",
-    "description": "Muestra el tramo tarifario actual de DeepSeek y el tiempo restante hasta el cambio.",
+    "description": "Muestra sobre la cuenta las horas punta, valle y festivas de DeepSeek como línea temporal de 12 horas o cuenta atrás de texto.",
     "detail": "docs/DETAIL.md"
   }
 }

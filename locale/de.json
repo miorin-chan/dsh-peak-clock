@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Tarifzeit-Uhr",
-    "description": "Zeigt die aktuelle DeepSeek-Tarifzeit und die verbleibende Zeit bis zum Wechsel an.",
+    "description": "Zeigt Spitzenzeiten, Nebenzeiten und Feiertage von DeepSeek über dem Konto als 12-Stunden-Zeitachse oder kompakten Text-Countdown an.",
     "detail": "docs/DETAIL.md"
   }
 }
