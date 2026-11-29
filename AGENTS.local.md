@@ -12,10 +12,15 @@ Check whether new behavior belongs in its own bundle.
 
 ## Project documentation
 
-- `README.md` is for users: installation, usage, commands, and limits.
+- [DESIGN.md](DESIGN.md) is the canonical product design entry: problem, target experience, boundaries,
+  and observable success criteria.
+- `README.md` is for users: installation, display styles, settings, and limits.
   Provide `README.zh.md` as its Chinese version.
-- [docs/README.md](docs/README.md) indexes the documentation and records the existing billing rules
-  and calendar maintenance.
+- [docs/README.md](docs/README.md) indexes the documentation and records the unified billing rules,
+  both display styles, holiday calendar maintenance, and verification commands.
+- [docs/DETAIL.md](docs/DETAIL.md)
+  and [docs/DETAIL.zh.md](docs/DETAIL.zh.md) hold the short packaged plugin detail pages
+  with preview screenshot and absolute HTTPS guide links.
 - Keep proposals, progress, and verification evidence in task records.
 - Use `CHANGELOG.md` to record changes when releasing.
 - Keep the plugin detail page short.

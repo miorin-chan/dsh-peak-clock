@@ -2,14 +2,34 @@
 
 [English](README.md)
 
-在 DeepSeek Harness 侧栏账号上方显示 DeepSeek 直连 API 当前的峰谷时段，以及离下次切换还有多久。
-峰时用橙点，谷时用蓝点。主对话运行时，圆点变成空心圈。
-收起侧栏后只显示圆点，仍可通过提示文字或读屏获知当前状态。
+峰谷时钟在左侧边栏账号上方显示 DeepSeek 直连 API 的峰时、谷时与中国法定节假日。
+本插件已合并原「峰谷时间」（`@miorin/dsh-peak-pricing-sidebar`）与「峰谷时钟」，
+在插件详情页提供两种可实时切换的显示样式：
+
+- **时间线（默认）**：展开左侧边栏后，用一条 12 小时细线标示当前时间前后各 6 小时；
+  橙色代表峰时，蓝色代表谷时，绿色代表中国法定节假日。
+  中央圆点标记当前时刻，并可在详情页开启镂空倒计时胶囊及自定义格式（`D`、`H`、`m` 与 `[原样文字]`）。
+- **文字**：用圆点、当前时段（峰时 / 谷时 / 节假日）与紧凑倒计时单行显示；主对话运行时淡化为空心灰圈，
+  收起侧栏后保留圆点及无障碍提示。
+
+显示偏好按当前浏览器保存在 `localStorage`（`dsh.peak-clock.*`）并跨窗口同步。
+节假日表当前覆盖 2026–2027 年；超出范围的年份在两种样式下都会淡化并明确提示未覆盖，不会静默猜测。
 
 ## 从源码安装
 
-需要 Node.js 22.18 或更新版本、pnpm 和 DeepSeek Harness 0.2.2-rc.5 或更新版本。
-在本目录运行 `pnpm install --frozen-lockfile`，再在 DSH 插件管理页添加这个本地目录。
+需要 Node.js 22.18 或更新版本、pnpm 与 DeepSeek Harness 0.2.2-rc.5 或更新版本。
+在本目录运行 `pnpm install --frozen-lockfile`，再从 **插件** > **添加插件** 选择本目录。
+打开 **插件** > **峰谷时钟** 详情页即可切换显示样式或调整时间线倒计时。
+
+## 实拍截图
+
+在固定演示时刻，侧栏默认时间线样式显示距离下一次峰谷切换的倒计时胶囊。
+
+![带有下一次峰谷切换倒计时的侧栏时间条](docs/assets/screenshots/main-light.png)
+
+[深色主题](docs/assets/screenshots/main-dark.png)
+
+文字样式与详情页设置面板的实机截图待补（当前环境未启动桌面或 Web GUI 实拍）。
 
 ## 开发与验证
 
@@ -20,9 +40,4 @@ npm run check
 npm pack --dry-run --json
 ```
 
-在 `src/` 修改 TypeScript 源码。构建会生成供 DSH 加载的 `index.js` 和 `client.js`，这两个文件不提交到 Git。
-测试运行生成的 Client bundle，完整检查还会核对类型、生成产物和 DSH 类型版本。
-在 DSH shell 之外执行时，将 `DSH_INSTALL_DIR` 指向安装版的 `@deepseek-ai/dsh` 包目录。
-使用 Desktop ASAR 时，再将 `DSH_NODE_EXECUTABLE` 指向桌面应用的可执行文件。
-
-节假日表覆盖 2026–2027 年，详见[计费时段和维护说明](docs/README.md)。
+产品目标见[产品设计](DESIGN.md)，时段规则、节假日表维护与完整校验命令见[项目文档](docs/README.md)。

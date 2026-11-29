@@ -2,16 +2,38 @@
 
 [简体中文](README.zh.md)
 
-Peak clock shows the current DeepSeek direct API billing window and the countdown
-to the next switch above the sidebar account row.
-The dot is orange in peak hours and blue in off-peak hours.
-It becomes a hollow ring while the main conversation is running.
-The collapsed sidebar keeps the dot and its accessible caption.
+Peak clock shows DeepSeek direct API peak, off-peak, and Chinese statutory holiday hours above the sidebar account row.
+It merges the former **Peak pricing timeline** (`@miorin/dsh-peak-pricing-sidebar`) and **Peak clock** into one plugin,
+with two display styles that switch live from the plugin details page:
+
+- **Timeline (default)**: a 12-hour thin line spanning six hours before and after now in the expanded left sidebar.
+  Orange marks peak hours, blue marks off-peak hours, and green marks Chinese statutory holidays.
+  A central dot marks now, and can be switched to a hollow countdown capsule with localized or custom formatting (`D`,
+  `H`, `m`, and `[literal]`).
+- **Text**: a single row with a colored dot, current period (peak, off-peak, or holiday), and compact countdown.
+  It dims to a hollow ring while the visible main conversation is running, and keeps an accessible dot
+  when the sidebar collapses.
+
+Preferences are stored per browser (`dsh.peak-clock.*`) and sync across windows.
+When the Beijing calendar year falls outside the bundled holiday table (2026–2027),
+both styles degrade to a muted notice instead of guessing.
 
 ## Install from source
 
 Use Node.js 22.18 or later, pnpm, and DeepSeek Harness 0.2.2-rc.5 or later.
-In this directory, run `pnpm install --frozen-lockfile`, then add this directory in the DSH plugin manager.
+In this directory, run `pnpm install --frozen-lockfile`, then select this directory in **Plugins** > **Add plugin**.
+Configure the display style and timeline countdown in **Plugins** > **Peak clock**.
+
+## Screenshots
+
+At a fixed demo time, the Chinese-language UI shows the default timeline style with the countdown capsule enabled.
+
+![Sidebar pricing timeline with a countdown to the next rate change](docs/assets/screenshots/main-light.png)
+
+[Dark theme](docs/assets/screenshots/main-dark.png)
+
+Live screenshots of the text display style and the details settings panel are pending (not yet captured
+in this environment).
 
 ## Develop
 
@@ -22,12 +44,5 @@ npm run check
 npm pack --dry-run --json
 ```
 
-Edit the Host and Client TypeScript in `src/`.
-The build generates the Git-ignored `index.js` and `client.js` files that DSH loads.
-The fixture tests exercise the generated Client bundle.
-The full check also verifies the TypeScript types, build artifacts and DSH version pins.
-When running outside a DSH shell, set `DSH_INSTALL_DIR` to the installation's `@deepseek-ai/dsh` package directory.
-For Desktop ASAR, also set `DSH_NODE_EXECUTABLE` to the Desktop application executable.
-
-The holiday table covers 2026–2027.
-See the [billing rules and maintenance notes](docs/README.md).
+See the [product design](DESIGN.md) and [documentation index](docs/README.md) for schedule rules,
+holiday calendar maintenance, and verification commands.
