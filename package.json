@@ -1,6 +1,7 @@
 {
   "name": "@miorin/dsh-peak-clock",
   "version": "0.1.0",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "description": "Shows DeepSeek peak, off-peak, and holiday hours above the sidebar account row as a 12-hour timeline or a compact text countdown.",
