@@ -1,8 +1,7 @@
 {
   "name": "@miorin/dsh-peak-clock",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "license": "MIT",
-  "private": true,
   "type": "module",
   "description": "Shows DeepSeek peak, off-peak, and holiday hours above the sidebar account row as a 12-hour timeline or a compact text countdown.",
   "exports": {
@@ -31,7 +30,7 @@
     "docs/assets/screenshots/text-dark.png"
   ],
   "engines": {
-    "dsh": ">=0.2.3-alpha.4"
+    "dsh": ">=0.2.3-alpha.4 <0.2.4-0"
   },
   "scripts": {
     "build": "npm run build:tools && node scripts/build.mjs",
@@ -74,5 +73,13 @@
         "@deepseek-ai/dsh-client-ui-slots"
       ]
     }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "homepage": "https://github.com/miorin-chan/dsh-peak-clock#readme",
+  "bugs": {
+    "url": "https://github.com/miorin-chan/dsh-peak-clock/issues"
   }
 }
