@@ -2,7 +2,6 @@
   "name": "@miorin/dsh-peak-clock",
   "version": "0.1.0",
   "license": "MIT",
-  "private": true,
   "type": "module",
   "description": "Shows DeepSeek peak, off-peak, and holiday hours above the sidebar account row as a 12-hour timeline or a compact text countdown.",
   "exports": {
@@ -62,7 +61,9 @@
     "url": "git+https://github.com/miorin-chan/dsh-peak-clock.git"
   },
   "dsh": {
-    "bundle": { "patch": "./cordis.patch.yml" },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
     "client": {
       "platform": "web",
       "immediately": true,
@@ -72,5 +73,13 @@
         "@deepseek-ai/dsh-client-ui-slots"
       ]
     }
+  },
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "homepage": "https://github.com/miorin-chan/dsh-peak-clock#readme",
+  "bugs": {
+    "url": "https://github.com/miorin-chan/dsh-peak-clock/issues"
   }
 }
