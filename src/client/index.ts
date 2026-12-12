@@ -50,9 +50,7 @@ const TO_KEY = {
 } as const satisfies Record<PricingPeriod, Label>
 
 const TIMELINE_STYLES = `
-  /* The sidebar footer lays out its slot entries as a flex row.
-     DSH 0.2.3 wraps each list entry in a [data-slot-item] row root, so match both shapes. */
-  div:has(> [data-slot="sidebar.footer.action"] > .dsh-peak-clock-timeline),
+  /* The sidebar footer lays out its slot entries as a flex row. */
   div:has(> [data-slot="sidebar.footer.action"] > [data-slot-item] > .dsh-peak-clock-timeline) {
     flex-wrap: wrap;
   }
@@ -110,7 +108,6 @@ const TIMELINE_STYLES = `
 `
 
 const TEXT_STYLES = `
-  div:has(> [data-slot="sidebar.footer.action"] > .dsh-pkc),
   div:has(> [data-slot="sidebar.footer.action"] > [data-slot-item] > .dsh-pkc) {
     flex-wrap: wrap;
   }
