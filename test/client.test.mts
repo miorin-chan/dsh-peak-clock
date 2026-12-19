@@ -327,17 +327,27 @@ test('timeline style defaults to the countdown capsule and can fall back to the 
   h.dispose()
 })
 
-test('timeline keeps the Chinese weekend countdown on one line within the sidebar', () => {
+test('weekend countdown has room for the final Chinese unit before clipping', () => {
   const h = makeHarness()
   const timeline = h.renderFooter('2026-12-19T09:11:00+08:00')
   assert.ok(timeline)
   assert.equal(visibleTextOf(timeline), '1天 23小时 49分')
-  const capsule = stylesOf(timeline).match(/\.dsh-peak-clock-countdown\s*\{([^}]*)\}/)?.[1] ?? ''
+  const css = stylesOf(timeline)
+  const capsule = css.match(/\.dsh-peak-clock-countdown\s*\{([^}]*)\}/)?.[1] ?? ''
   assert.match(capsule, /\sinline-size: max-content;/)
   assert.match(capsule, /max-inline-size: 100cqi;/)
-  assert.match(capsule, /white-space: pre;/)
-  assert.match(capsule, /overflow: hidden;/)
-  assert.match(capsule, /text-overflow: ellipsis;/)
+  assert.match(capsule, /padding-inline: 10px;/)
+  assert.doesNotMatch(capsule, /text-overflow: ellipsis/)
+  const label = css.match(/\.dsh-peak-clock-countdown > span\s*\{([^}]*)\}/)?.[1] ?? ''
+  assert.match(label, /white-space: pre;/)
+  assert.match(label, /text-autospace: no-autospace;/)
+  assert.match(label, /inline-size: calc\(100% \+ 8px\);/)
+  assert.match(label, /justify-self: center;/)
+  assert.match(label, /text-overflow: ellipsis;/)
+  const children = React.Children.toArray((timeline.props as { children: React.ReactNode }).children)
+  const center = children.find(child => visibleTextOf(child) === '1天 23小时 49分')
+  assert.ok(React.isValidElement<{ children: React.ReactNode }>(center))
+  assert.ok(React.isValidElement(center.props.children) && center.props.children.type === 'span')
   h.dispose()
 })
 

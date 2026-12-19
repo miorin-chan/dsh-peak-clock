@@ -79,10 +79,12 @@ const TIMELINE_STYLES = `
   }
   .dsh-peak-clock-countdown {
     position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     box-sizing: border-box;
     inline-size: max-content;
     max-inline-size: 100cqi;
-    padding-inline: 6px;
+    padding-inline: 10px;
     border-radius: 7px;
     color: color-mix(in srgb, var(--dsh-peak-period-color) 60%, var(--dsw-alias-label-primary));
     font-size: 11px;
@@ -90,6 +92,13 @@ const TIMELINE_STYLES = `
     line-height: 14px;
     font-variant-numeric: tabular-nums;
     text-align: center;
+  }
+  /* Mobile text can paint wider than its intrinsic measurement. Let the label use
+     4px of each gutter before truncating, keeping 6px clear of the ring. */
+  .dsh-peak-clock-countdown > span {
+    justify-self: center;
+    inline-size: calc(100% + 8px);
+    text-autospace: no-autospace;
     white-space: pre;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -286,7 +295,7 @@ function PeakClockTimeline({ preference, t }: Pick<FooterProps, 'preference' | '
     createElement('span', {
       className: duration === undefined ? 'dsh-peak-clock-dot' : 'dsh-peak-clock-countdown',
       'aria-hidden': true,
-    }, custom ?? duration),
+    }, duration === undefined ? null : createElement('span', null, custom ?? duration)),
     createElement('span', { className: 'dsh-peak-clock-line', 'aria-hidden': true }),
   )
 }
