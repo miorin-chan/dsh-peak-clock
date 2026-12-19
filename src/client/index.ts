@@ -80,6 +80,7 @@ const TIMELINE_STYLES = `
   .dsh-peak-clock-countdown {
     position: relative;
     box-sizing: border-box;
+    inline-size: max-content;
     max-inline-size: 100cqi;
     padding-inline: 6px;
     border-radius: 7px;
@@ -89,11 +90,14 @@ const TIMELINE_STYLES = `
     line-height: 14px;
     font-variant-numeric: tabular-nums;
     text-align: center;
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    white-space: pre;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .dsh-peak-clock-timeline.dsh-peak-clock-muted .dsh-peak-clock-countdown {
     color: var(--dsw-alias-label-tertiary);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
   }
   .dsh-peak-clock-countdown::before {
     content: '';

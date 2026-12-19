@@ -244,6 +244,13 @@ function makeHarness(options: {
   }
 }
 
+function stylesOf(element: React.ReactElement): string {
+  const children = React.Children.toArray((element.props as { children: React.ReactNode }).children)
+  const style = children.find(child => React.isValidElement(child) && child.type === 'style')
+  assert.ok(React.isValidElement<{ children: string }>(style))
+  return style.props.children
+}
+
 function visibleTextOf(node: React.ReactNode): string {
   if (node == null || typeof node === 'boolean') return ''
   if (typeof node === 'string' || typeof node === 'number') return String(node)
@@ -320,6 +327,20 @@ test('timeline style defaults to the countdown capsule and can fall back to the 
   h.dispose()
 })
 
+test('timeline keeps the Chinese weekend countdown on one line within the sidebar', () => {
+  const h = makeHarness()
+  const timeline = h.renderFooter('2026-12-19T09:11:00+08:00')
+  assert.ok(timeline)
+  assert.equal(visibleTextOf(timeline), '1天 23小时 49分')
+  const capsule = stylesOf(timeline).match(/\.dsh-peak-clock-countdown\s*\{([^}]*)\}/)?.[1] ?? ''
+  assert.match(capsule, /\sinline-size: max-content;/)
+  assert.match(capsule, /max-inline-size: 100cqi;/)
+  assert.match(capsule, /white-space: pre;/)
+  assert.match(capsule, /overflow: hidden;/)
+  assert.match(capsule, /text-overflow: ellipsis;/)
+  h.dispose()
+})
+
 test('timeline style degrades explicitly for uncovered years', () => {
   const h = makeHarness()
   const zh = h.renderFooter('2028-01-03T10:00:00+08:00', {}, 'zh')
@@ -327,6 +348,7 @@ test('timeline style degrades explicitly for uncovered years', () => {
   assert.match(String((zh.props as { className?: string }).className), /dsh-peak-clock-timeline dsh-peak-clock-muted/)
   assert.equal(visibleTextOf(zh), '节假日表未覆盖 2028')
   assert.match(String((zh.props as { title?: string }).title), /只覆盖到 2027/)
+  assert.match(stylesOf(zh), /\.dsh-peak-clock-muted \.dsh-peak-clock-countdown\s*\{[^}]*white-space: pre-wrap;/)
 
   const en = h.renderFooter('2028-01-03T10:00:00+08:00', {}, 'en')
   assert.ok(en)
@@ -423,9 +445,7 @@ test('settings panel mounts only on bundle config page, shows style selector, an
   const timelinePanel = h.renderConfig('page', 'zh')
   assert.ok(timelinePanel)
   assert.equal((timelinePanel.props as { className?: string }).className, 'knobs-panel dsh-peak-clock-settings')
-  const children = React.Children.toArray((timelinePanel.props as { children?: React.ReactNode }).children) as React.ReactElement[]
-  const style = children.find(child => child.type === 'style')
-  const cssText = String((style?.props as { children?: unknown } | undefined)?.children ?? '')
+  const cssText = stylesOf(timelinePanel)
   assert.doesNotMatch(cssText, /plugins\.detail\.section/)
   assert.match(cssText, /@container \(max-width: 520px\)/)
   assert.match(cssText, /\[data-dsh-aggregate-member\]/)
