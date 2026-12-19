@@ -366,6 +366,31 @@ test('timeline style degrades explicitly for uncovered years', () => {
   h.dispose()
 })
 
+test('both display styles keep clear of the content above in wide and rail layouts', () => {
+  const h = makeHarness()
+  const sharedRule = /:is\(\.dsh-peak-clock-timeline, \.dsh-pkc\)\s*\{[^}]*margin-block-start: 8px;/
+  const wrapRule = /div:has\(> \[data-slot="sidebar\.footer\.action"\] > \[data-slot-item\] > :is\(\.dsh-peak-clock-timeline, \.dsh-pkc\)\)\s*\{[^}]*flex-wrap: wrap;/
+
+  const timeline = h.renderFooter('2026-11-24T10:30:00+08:00')
+  assert.ok(timeline)
+  assert.match(stylesOf(timeline), wrapRule)
+  assert.match(stylesOf(timeline), sharedRule)
+  h.cleanupEffects()
+
+  assert.equal(h.preference().setStyle('text'), true)
+  const text = h.renderFooter('2026-11-24T10:30:00+08:00')
+  assert.ok(text)
+  assert.match(stylesOf(text), wrapRule)
+  assert.match(stylesOf(text), sharedRule)
+  h.cleanupEffects()
+
+  const rail = h.renderFooter('2026-11-24T10:30:00+08:00', { wide: false })
+  assert.ok(rail)
+  assert.match(String((rail.props as { className?: string }).className), /dsh-pkc-rail/)
+  assert.match(stylesOf(rail), sharedRule)
+  h.dispose()
+})
+
 test('text style renders peak, valley, holiday, and uncovered states from the unified schedule', () => {
   const h = makeHarness({ initialStorage: { 'dsh.peak-clock.display-style': 'text' } })
   const cases = [

@@ -49,11 +49,19 @@ const TO_KEY = {
   holiday: 'to.holiday',
 } as const satisfies Record<PricingPeriod, Label>
 
-const TIMELINE_STYLES = `
+/** Footer-entry rules shared by both display styles and both sidebar layouts. */
+const FOOTER_ENTRY_STYLES = `
   /* The sidebar footer lays out its slot entries as a flex row. */
-  div:has(> [data-slot="sidebar.footer.action"] > [data-slot-item] > .dsh-peak-clock-timeline) {
+  div:has(> [data-slot="sidebar.footer.action"] > [data-slot-item] > :is(.dsh-peak-clock-timeline, .dsh-pkc)) {
     flex-wrap: wrap;
   }
+  /* Keep the clock clear of the scroll region or the footer action above it. */
+  :is(.dsh-peak-clock-timeline, .dsh-pkc) {
+    margin-block-start: 8px;
+  }
+`
+
+const TIMELINE_STYLES = `${FOOTER_ENTRY_STYLES}
   .dsh-peak-clock-timeline {
     display: grid;
     grid-template: minmax(14px, auto) / minmax(0, 1fr) auto minmax(0, 1fr);
@@ -120,10 +128,7 @@ const TIMELINE_STYLES = `
   }
 `
 
-const TEXT_STYLES = `
-  div:has(> [data-slot="sidebar.footer.action"] > [data-slot-item] > .dsh-pkc) {
-    flex-wrap: wrap;
-  }
+const TEXT_STYLES = `${FOOTER_ENTRY_STYLES}
   .dsh-pkc {
     flex: 0 0 100%;
     box-sizing: border-box;

@@ -25,6 +25,8 @@
 设置与侧栏共用浏览器级偏好 store（`dsh.peak-clock.display-style`、`dsh.peak-clock.show-countdown`、
 `dsh.peak-clock.countdown-format`），并通过 `storage` 事件跨窗口同步。
 
+两种显示样式都独占侧栏底栏的一整行，并在上方保留 8 px 间距；展开侧栏与收起窄栏共用同一规则。
+
 ### 时间线样式（默认）
 
 - 仅在侧栏展开（`wide !== false`）时渲染，收起时返回 `null` 并卸载分钟定时器与 `visibilitychange` 监听。
