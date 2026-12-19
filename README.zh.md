@@ -26,10 +26,10 @@
 两张图都在固定演示时刻截取，上方是默认时间线样式及其倒计时胶囊，下方是文字样式。
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img
-width="221" alt="带有下一次峰谷切换倒计时的侧栏时间线" src="docs/assets/screenshots/main-light.png"> </picture>
+width="272" alt="带有下一次峰谷切换倒计时的侧栏时间线" src="docs/assets/screenshots/main-light.png"> </picture>
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/text-dark.png"> <img
-width="221" alt="文字样式的圆点、当前时段与切换倒计时" src="docs/assets/screenshots/text-light.png"> </picture>
+width="272" alt="文字样式的圆点、当前时段与切换倒计时" src="docs/assets/screenshots/text-light.png"> </picture>
 
 ## 开发与验证
 

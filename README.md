@@ -29,11 +29,11 @@ Configure the display style and timeline countdown in **Plugins** > **Peak clock
 Both captures use a fixed demo time: the default timeline with its countdown capsule, then the text style.
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png">
-<img width="221" alt="Sidebar pricing timeline with a countdown to the next rate change"
+<img width="272" alt="Sidebar pricing timeline with a countdown to the next rate change"
 src="docs/assets/screenshots/main-light.png"> </picture>
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/text-dark.png"> <img
-width="221" alt="Text style dot, current period, and countdown" src="docs/assets/screenshots/text-light.png"> </picture>
+width="272" alt="Text style dot, current period, and countdown" src="docs/assets/screenshots/text-light.png"> </picture>
 
 ## Develop
 
