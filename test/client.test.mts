@@ -366,9 +366,10 @@ test('timeline style degrades explicitly for uncovered years', () => {
   h.dispose()
 })
 
-test('both display styles keep clear of the content above in wide and rail layouts', () => {
+test('both display styles share balanced footer spacing in wide and rail layouts', () => {
   const h = makeHarness()
-  const sharedRule = /:is\(\.dsh-peak-clock-timeline, \.dsh-pkc\)\s*\{[^}]*margin-block-start: 8px;/
+  const sharedRule = /:is\(\.dsh-peak-clock-timeline, \.dsh-pkc\)\s*\{[^}]*flex: 0 0 100%;[^}]*margin-block-start: 8px;[^}]*margin-block-end: 4px;/
+  const railRule = /\.dsh-pkc-rail\s*\{[^}]*margin-block-end: 0;/
   const wrapRule = /div:has\(> \[data-slot="sidebar\.footer\.action"\] > \[data-slot-item\] > :is\(\.dsh-peak-clock-timeline, \.dsh-pkc\)\)\s*\{[^}]*flex-wrap: wrap;/
 
   const timeline = h.renderFooter('2026-11-24T10:30:00+08:00')
@@ -388,6 +389,7 @@ test('both display styles keep clear of the content above in wide and rail layou
   assert.ok(rail)
   assert.match(String((rail.props as { className?: string }).className), /dsh-pkc-rail/)
   assert.match(stylesOf(rail), sharedRule)
+  assert.match(stylesOf(rail), railRule)
   h.dispose()
 })
 

@@ -55,20 +55,24 @@ const FOOTER_ENTRY_STYLES = `
   div:has(> [data-slot="sidebar.footer.action"] > [data-slot-item] > :is(.dsh-peak-clock-timeline, .dsh-pkc)) {
     flex-wrap: wrap;
   }
-  /* Keep the clock clear of the scroll region or the footer action above it. */
+  /* Both display styles share one footer-entry box and 8 px of visible air on
+     each side. The native settings row already contributes 4 px above itself in
+     the wide sidebar (8 px in the rail), so the entry adds only the remainder. */
   :is(.dsh-peak-clock-timeline, .dsh-pkc) {
+    flex: 0 0 100%;
+    box-sizing: border-box;
+    min-inline-size: 0;
+    align-items: center;
     margin-block-start: 8px;
+    margin-block-end: 4px;
   }
+  .dsh-pkc-rail { margin-block-end: 0; }
 `
 
 const TIMELINE_STYLES = `${FOOTER_ENTRY_STYLES}
   .dsh-peak-clock-timeline {
     display: grid;
     grid-template: minmax(14px, auto) / minmax(0, 1fr) auto minmax(0, 1fr);
-    align-items: center;
-    flex: 0 0 100%;
-    box-sizing: border-box;
-    min-inline-size: 0;
     padding-inline: var(--dsh-sidebar-row-padding, 12px);
     container-type: inline-size;
   }
@@ -130,13 +134,9 @@ const TIMELINE_STYLES = `${FOOTER_ENTRY_STYLES}
 
 const TEXT_STYLES = `${FOOTER_ENTRY_STYLES}
   .dsh-pkc {
-    flex: 0 0 100%;
-    box-sizing: border-box;
     display: flex;
-    align-items: center;
     justify-content: center;
     gap: 6px;
-    min-inline-size: 0;
     block-size: 22px;
     padding-inline: 8px;
     border-radius: var(--dsw-radius-sm, 6px);
