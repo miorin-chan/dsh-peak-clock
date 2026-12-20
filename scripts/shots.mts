@@ -34,8 +34,8 @@ export default {
         await page.waitFor(`(${toggle})?.getAttribute('aria-checked') === 'true'`)
       }
       const input = `${settings} input[type="text"]`
-      await click(page, bySel(input), 'Countdown format')
-      await page.session.send('Input.insertText', { text: 'HH:mm' })
+      await page.waitFor(`Boolean(${bySel(input)})`)
+      await page.typeInto(input, 'HH:mm')
       await page.key('Enter')
       await page.waitFor(`(${bySel(input)})?.value === 'HH:mm'`)
       await returnToConversation(page)
