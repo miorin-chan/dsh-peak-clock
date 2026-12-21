@@ -5,6 +5,8 @@
     {
       "id": "enabled",
       "control": "switch",
+      "group": "@miorin/dsh-atlas-profile#misc",
+      "keywords": {"zh":["峰时","谷时","倒计时"]},
       "title": {
         "de": "Tarifzeit-Uhr",
         "en": "Peak clock",
