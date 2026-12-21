@@ -17,7 +17,7 @@
 
 ## 从源码安装
 
-需要 Node.js 22.18 或更新版本、pnpm 与 DeepSeek Harness 0.2.2-rc.5 或更新版本。
+需要 Node.js 22.18 或更新版本与 pnpm。
 在本目录运行 `pnpm install --frozen-lockfile`，再从 **插件** > **添加插件** 选择本目录。
 打开 **插件** > **峰谷时钟** 详情页即可切换显示样式或调整时间线倒计时。
 

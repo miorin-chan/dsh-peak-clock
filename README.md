@@ -20,7 +20,7 @@ both styles degrade to a muted notice instead of guessing.
 
 ## Install from source
 
-Use Node.js 22.18 or later, pnpm, and DeepSeek Harness 0.2.2-rc.5 or later.
+Use Node.js 22.18 or later and pnpm.
 In this directory, run `pnpm install --frozen-lockfile`, then select this directory in **Plugins** > **Add plugin**.
 Configure the display style and timeline countdown in **Plugins** > **Peak clock**.
 
