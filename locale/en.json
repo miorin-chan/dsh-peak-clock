@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Peak clock",
-    "description": "Shows DeepSeek peak, off-peak, and holiday hours above the sidebar account row as a 12-hour timeline or a compact text countdown.",
+    "description": "Shows DeepSeek peak, off-peak and holiday hours above the account row in the sidebar, as a 12-hour timeline or a text countdown.",
     "detail": "docs/DETAIL.md"
   }
 }

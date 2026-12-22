@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "峰谷时钟",
-    "description": "在侧栏账号上方显示 DeepSeek 的峰时、谷时与节假日，默认以 12 小时时间线呈现，也可切换为文字倒计时。",
+    "description": "在侧栏账号上方显示 DeepSeek 的峰时、谷时与节假日，可选 12 小时时间线或文字倒计时。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

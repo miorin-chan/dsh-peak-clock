@@ -1,7 +1,6 @@
 {
   "meta": {
     "title": "Relógio tarifário",
-    "description": "Mostra acima da conta os horários de pico, fora de pico e feriados da DeepSeek como linha temporal de 12 horas ou contagem em texto.",
-    "detail": "docs/DETAIL.md"
+    "description": "Mostra acima da conta os horários de pico, fora de pico e feriados da DeepSeek como linha temporal de 12 horas ou contagem em texto."
   }
 }
