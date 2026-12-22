@@ -126,6 +126,7 @@ export function DisplaySettings({ preference, t }: PropsLocale<typeof NS> & { pr
   return createElement(KnobsPanel, {
     scope: SCOPE,
     heading: tr(t, 'sectionTitle'),
+    note: tr(t, 'localOnly'),
     className: 'dsh-peak-clock-settings',
     'data-dsh-peak-clock-settings': '',
     styles: EXTRA_STYLES,

@@ -1,4 +1,5 @@
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import { withKnobsLabels } from '@miorin/dsh-plugin-knobs-ui'
 
 export const NS = 'dsh-peak-clock'
 
@@ -42,9 +43,10 @@ const en = {
   'dur.sec': 's',
 }
 
-export type Label = keyof typeof en
+type OwnLabel = keyof typeof en
+export type Label = OwnLabel | 'localOnly'
 
-export const LABELS = {
+export const LABELS = withKnobsLabels({
   en,
   zh: {
     sectionTitle: '显示',
@@ -319,7 +321,7 @@ export const LABELS = {
     'dur.min': ' мин ',
     'dur.sec': ' с',
   },
-} satisfies Record<'en' | 'zh' | 'ja' | 'de' | 'es' | 'fr' | 'pt' | 'ru', Record<Label, string>>
+} satisfies Record<'en' | 'zh' | 'ja' | 'de' | 'es' | 'fr' | 'pt' | 'ru', Record<OwnLabel, string>>)
 
 export type Translate = PropsLocale<typeof NS>['t']
 
