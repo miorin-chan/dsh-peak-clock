@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.1.4 — 2026-12-22
 
 - Noted on the detail page that these settings are saved only in the current browser or desktop app.
+- Keep the peak clock clear of content above, unify footer spacing, and expose the native plugin switch to Atlas.
+- Shorten the plugin detail page and align localized copy across eight locales.
 
 ## 0.1.3 — 2026-12-19
 
