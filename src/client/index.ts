@@ -161,6 +161,7 @@ const TEXT_STYLES = `${FOOTER_ENTRY_STYLES}
     inline-size: 7px;
     block-size: 7px;
     border-radius: 50%;
+    corner-shape: round;
     background: currentColor;
     transition: background-color 160ms ease, box-shadow 160ms ease;
   }
