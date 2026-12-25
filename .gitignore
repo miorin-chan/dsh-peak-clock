@@ -7,3 +7,7 @@ Thumbs.db
 /client.js
 /lib/
 /scripts/*.mjs
+
+# Uncommitted local instruction overrides
+/AGENTS.local.md
+/CLAUDE.local.md

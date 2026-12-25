@@ -1,7 +1,7 @@
 # 峰谷时钟项目文档
 
 - [产品设计](../DESIGN.md)：问题定位、目标体验、边界与成功标准。
-- [使用说明](../README.zh.md) · [English](../README.md) · [开发约定](../AGENTS.local.md)
+- [使用说明](../README.zh.md) · [English](../README.md) · [开发约定](../AGENTS.md)
 - 插件详情页短文档：[中文详情](DETAIL.zh.md) · [English detail](DETAIL.md)
 
 ## 时段规则与单一事实来源
