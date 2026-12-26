@@ -10,6 +10,14 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import {
+  createPreferenceField,
+  enumPreferenceCodec,
+  notifyPreferenceListeners,
+  resolveLocalStorage,
+  watchStorageKeys,
+  type PreferenceCodec,
+} from '@miorin/dsh-client-preferences/storage'
+import {
   KNOBS_INPUT_GROUP_CLASS,
   KNOBS_PREVIEW_CLASS,
   KNOBS_RESET_BUTTON_CLASS,
@@ -34,47 +42,88 @@ export function isDisplayStyle(value: unknown): value is DisplayStyle {
   return value === 'timeline' || value === 'text'
 }
 
+const styleCodec = enumPreferenceCodec<DisplayStyle>(['timeline', 'text'], 'timeline')
+
+// The switch countdown is on by default; only an explicit opt-out disables it.
+const countdownCodec: PreferenceCodec<boolean> = {
+  parse: raw => raw !== 'false',
+  format: value => String(value),
+  validate: value => typeof value === 'boolean',
+  equals: Object.is,
+}
+
+const formatCodec: PreferenceCodec<string> = {
+  parse(raw) {
+    const normalized = raw?.trim() ?? ''
+    return formatDurationTemplate(0, normalized) === undefined ? '' : normalized
+  },
+  format: value => value.trim(),
+  validate(value) {
+    const normalized = value.trim()
+    return normalized === '' || formatDurationTemplate(0, normalized) !== undefined
+  },
+  equals: Object.is,
+}
+
 /** Display preferences shared by the details page and sidebar within this browser. */
 export function peakClockPreference(browser: PreferenceBrowser) {
+  const storage = () => resolveLocalStorage(() => browser.localStorage)
+  const style = createPreferenceField<DisplayStyle>({
+    key: STYLE_KEY,
+    codec: styleCodec,
+    storage,
+    onWriteFailure: 'keep',
+    listenStorage: false,
+  })
+  const showCountdown = createPreferenceField<boolean>({
+    key: ENABLED_KEY,
+    codec: countdownCodec,
+    storage,
+    onWriteFailure: 'keep',
+    listenStorage: false,
+  })
+  const template = createPreferenceField<string>({
+    key: FORMAT_KEY,
+    codec: formatCodec,
+    storage,
+    onWriteFailure: 'keep',
+    listenStorage: false,
+  })
+  const fields = [style, showCountdown, template] as const
   const listeners = new Set<() => void>()
-  const read = (key: string) => {
-    try { return browser.localStorage.getItem(key) } catch { return null }
+  let syncing = false
+  let unwatchStorage: (() => void) | undefined
+  const notify = () => {
+    if (!syncing) notifyPreferenceListeners(listeners)
   }
-  const write = (key: string, value: string) => {
-    try { browser.localStorage.setItem(key, value) } catch { return false }
-    for (const listener of listeners) listener()
-    return true
-  }
+  for (const field of fields) field.subscribe(notify)
+
   return {
-    getStyle(): DisplayStyle {
-      const stored = read(STYLE_KEY)
-      return isDisplayStyle(stored) ? stored : 'timeline'
-    },
-    setStyle(style: DisplayStyle) {
-      return isDisplayStyle(style) && write(STYLE_KEY, style)
-    },
-    // The switch countdown is on by default; only an explicit opt-out disables it.
-    getShowCountdown: () => read(ENABLED_KEY) !== 'false',
-    setShowCountdown: (enabled: boolean) => write(ENABLED_KEY, String(enabled)),
-    getTemplate() {
-      const stored = read(FORMAT_KEY)?.trim() ?? ''
-      return formatDurationTemplate(0, stored) === undefined ? '' : stored
-    },
-    setTemplate(template: string) {
-      const normalized = template.trim()
-      return (normalized === '' || formatDurationTemplate(0, normalized) !== undefined) && write(FORMAT_KEY, normalized)
-    },
+    getStyle: style.getSnapshot,
+    setStyle: (next: DisplayStyle) => style.set(next),
+    getShowCountdown: showCountdown.getSnapshot,
+    setShowCountdown: (enabled: boolean) => showCountdown.set(enabled),
+    getTemplate: template.getSnapshot,
+    setTemplate: (value: string) => template.set(value),
     subscribe(listener: () => void) {
-      const onStorage = (event: StorageEvent) => {
-        if (event.key === STYLE_KEY || event.key === ENABLED_KEY || event.key === FORMAT_KEY || event.key === null) {
-          listener()
-        }
-      }
       listeners.add(listener)
-      browser.addEventListener('storage', onStorage)
+      if (unwatchStorage === undefined) {
+        unwatchStorage = watchStorageKeys([STYLE_KEY, ENABLED_KEY, FORMAT_KEY], () => {
+          syncing = true
+          try {
+            for (const field of fields) field.sync()
+          } finally {
+            syncing = false
+          }
+          notifyPreferenceListeners(listeners)
+        }, browser)
+      }
       return () => {
-        browser.removeEventListener('storage', onStorage)
         listeners.delete(listener)
+        if (listeners.size === 0 && unwatchStorage !== undefined) {
+          unwatchStorage()
+          unwatchStorage = undefined
+        }
       }
     },
   }
