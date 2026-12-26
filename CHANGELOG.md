@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5 — 2026-12-26
+
+- Support the DSH 0.4.0 release line.
+- Keep the text style status dot circular.
+
 ## 0.1.4 — 2026-12-22
 
 - Noted on the detail page that these settings are saved only in the current browser or desktop app.
