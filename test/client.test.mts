@@ -1,15 +1,25 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { test } from 'node:test'
-import { runInNewContext } from 'node:vm'
-import * as React from 'react'
-import * as jsxRuntime from 'react/jsx-runtime'
+import { after, test } from 'node:test'
+import {
+  assertEightLocaleParity,
+  createTestContext,
+  installDomEnvironment,
+  loadClientBundle,
+} from '@miorin/dsh-plugin-test-kit'
 import type { PeakClockPreference } from '../src/client/display-settings.ts'
 
 const id = 'dsh-peak-clock'
 const bundleName = '@miorin/dsh-peak-clock'
 const footer = 'sidebar.footer.action'
 const config = 'plugins.bundle.config'
+
+const dom = installDomEnvironment({ fromUrl: import.meta.url })
+after(() => { dom.restore() })
+
+const bundle = loadClientBundle<{ inject: string[]; apply: (ctx: unknown) => void }>(
+  new URL('../client.js', import.meta.url),
+  { expectedId: bundleName },
+)
 
 type Translate = (key: string, values?: Record<string, string | number>) => string
 type Session = { id: string; retainedBy: { mainView: number }; running?: boolean }
@@ -22,61 +32,17 @@ type FooterRenderProps = {
   useSessions?: Hook<{ byId: Record<string, Session> }>
   useSessionStatus?: Hook<Map<string, Status> | Record<string, Status>>
 }
-type Entry = (props: FooterRenderProps & { view?: string }) => React.ReactElement<{
-  preference: PeakClockPreference
-  [key: string]: unknown
-}> | null
 
-const fakePrimitives = {
-  Button: () => null,
-  Input: () => null,
-  SegmentedControl: () => null,
-  Switch: () => null,
-  IconClockOutlineMedium: () => null,
-  IconEyeOutlineMedium: () => null,
-  IconRefreshOutlineRegular: () => null,
-  IconSlidersTwoOutlineMedium: () => null,
-}
-
-function makeBrowser(initial: Record<string, string> = {}) {
-  const data = new Map<string, string>(Object.entries(initial))
-  const listeners = new Map<string, Set<(event: unknown) => void>>()
-  const timeouts = new Set<number>()
-  let nextTimeout = 1
-  return {
-    data,
-    timeouts,
-    browser: {
-      localStorage: {
-        getItem: (key: string) => data.get(key) ?? null,
-        setItem: (key: string, value: string) => { data.set(key, value) },
-      },
-      addEventListener: (type: string, listener: (event: unknown) => void) => {
-        let bucket = listeners.get(type)
-        if (!bucket) {
-          bucket = new Set()
-          listeners.set(type, bucket)
-        }
-        bucket.add(listener)
-      },
-      removeEventListener: (type: string, listener: (event: unknown) => void) => {
-        listeners.get(type)?.delete(listener)
-      },
-      setTimeout: (_cb: () => void, _delay: number) => {
-        const handle = nextTimeout++
-        timeouts.add(handle)
-        return handle
-      },
-      clearTimeout: (handle: number) => {
-        timeouts.delete(handle)
-      },
-    },
-    emitStorage(key: string | null) {
-      for (const listener of listeners.get('storage') ?? []) listener({ key })
-    },
-    listenerCount(type: string) {
-      return listeners.get(type)?.size ?? 0
-    },
+function swapGlobal(target: Record<string, any>, name: string, value: unknown): () => void {
+  const previous = Object.getOwnPropertyDescriptor(target, name)
+  Object.defineProperty(target, name, {
+    value,
+    configurable: true,
+    writable: true,
+  })
+  return () => {
+    if (previous !== undefined) Object.defineProperty(target, name, previous)
+    else Reflect.deleteProperty(target, name)
   }
 }
 
@@ -85,113 +51,81 @@ function makeHarness(options: {
   now?: number
 } = {}) {
   let currentNow = options.now ?? Date.parse('2026-11-24T10:30:00+08:00')
-  const env = makeBrowser(options.initialStorage)
+  dom.localStorage.setBlocked(false)
+  dom.localStorage.clear()
+  for (const [k, v] of Object.entries(options.initialStorage ?? {})) {
+    dom.localStorage.setItem(k, v)
+  }
+  const timeouts = new Set<number>()
+  let nextTimeout = 1
   const intervals = new Set<number>()
-  const docListeners = new Map<string, Set<() => void>>()
-  const effects: Array<() => void> = []
-  let nextId = 0
+  let nextInterval = 1
+  const visibilityListeners = new Set<EventListenerOrEventListenerObject>()
 
-  class Clock extends Date {
-    static now() { return currentNow }
-  }
+  const origNow = Date.now
+  const origDocAdd = dom.document.addEventListener.bind(dom.document)
+  const origDocRemove = dom.document.removeEventListener.bind(dom.document)
+  const origWinListeners = new Map<string, Set<EventListenerOrEventListenerObject>>()
+  const origWinAdd = dom.window.addEventListener.bind(dom.window)
+  const origWinRemove = dom.window.removeEventListener.bind(dom.window)
 
-  const stubReact = {
-    ...React,
-    useId: () => `:pkc-${nextId++}:`,
-    useState: <T,>(initial: T | (() => T)) => [typeof initial === 'function' ? (initial as () => T)() : initial, () => {}] as const,
-    useEffect: (setup: () => (() => void) | void) => {
-      const cleanup = setup()
-      if (typeof cleanup === 'function') effects.push(cleanup)
-    },
-    useSyncExternalStore: (subscribe: (cb: () => void) => () => void, getSnapshot: () => unknown) => {
-      void subscribe
-      return getSnapshot()
-    },
-  }
-
-  let plugin: { inject: string[]; apply: (ctx: unknown) => void } | undefined
-  runInNewContext(readFileSync(new URL('../client.js', import.meta.url), 'utf8'), {
-    Date: Clock,
-    setInterval: (_cb: () => void, delay: number) => {
+  const restore = [
+    swapGlobal(Date, 'now', () => currentNow),
+    swapGlobal(dom.window, 'setTimeout', (_cb: () => void, _delay?: number) => {
+      const handle = nextTimeout++
+      timeouts.add(handle)
+      return handle
+    }),
+    swapGlobal(dom.window, 'clearTimeout', (handle: number) => {
+      timeouts.delete(handle)
+    }),
+    swapGlobal(globalThis, 'setInterval', (_cb: () => void, delay?: number) => {
       assert.equal(delay, 1000)
-      const handle = intervals.size + 1
+      const handle = nextInterval++
       intervals.add(handle)
       return handle
-    },
-    clearInterval: (handle: number) => { intervals.delete(handle) },
-    document: {
-      visibilityState: 'visible',
-      addEventListener: (type: string, listener: () => void) => {
-        let bucket = docListeners.get(type)
-        if (!bucket) {
-          bucket = new Set()
-          docListeners.set(type, bucket)
-        }
-        bucket.add(listener)
-      },
-      removeEventListener: (type: string, listener: () => void) => {
-        docListeners.get(type)?.delete(listener)
-      },
-    },
-    window: {
-      ...env.browser,
-      __ModuleLoader__: {
-        load: ({ id: loadedId, factory }: { id: string; factory: (req: (name: string) => unknown) => typeof plugin }) => {
-          assert.equal(loadedId, bundleName)
-          plugin = factory((name: string) => {
-            if (name === 'react') return stubReact
-            if (name === 'react/jsx-runtime') return jsxRuntime
-            if (name === '@deepseek-ai/dsh-client-ui-primitives') return fakePrimitives
-            throw new Error(`Unexpected module request: ${name}`)
-          })
-        },
-      },
-    },
-  })
-  assert.ok(plugin)
-  assert.deepEqual(Array.from(plugin.inject), ['slots', 'locale'])
+    }),
+    swapGlobal(globalThis, 'clearInterval', (handle: number) => {
+      intervals.delete(handle)
+    }),
+    swapGlobal(dom.document, 'visibilityState', 'visible'),
+    swapGlobal(dom.document, 'addEventListener', (type: string, listener: EventListenerOrEventListenerObject, opts?: any) => {
+      if (type === 'visibilitychange') visibilityListeners.add(listener)
+      return origDocAdd(type, listener, opts)
+    }),
+    swapGlobal(dom.document, 'removeEventListener', (type: string, listener: EventListenerOrEventListenerObject, opts?: any) => {
+      if (type === 'visibilitychange') visibilityListeners.delete(listener)
+      return origDocRemove(type, listener, opts)
+    }),
+    swapGlobal(dom.window, 'addEventListener', (type: string, listener: EventListenerOrEventListenerObject, opts?: any) => {
+      let bucket = origWinListeners.get(type)
+      if (!bucket) { bucket = new Set(); origWinListeners.set(type, bucket) }
+      bucket.add(listener)
+      return origWinAdd(type, listener, opts)
+    }),
+    swapGlobal(dom.window, 'removeEventListener', (type: string, listener: EventListenerOrEventListenerObject, opts?: any) => {
+      origWinListeners.get(type)?.delete(listener)
+      return origWinRemove(type, listener, opts)
+    }),
+  ]
+  void origNow
 
-  const disposers: Array<() => void> = []
-  const dictionaries = new Map<string, Record<string, string>>()
-  const entries = new Map<string, Entry>()
+  assert.deepEqual(Array.from(bundle.plugin.inject), ['slots', 'locale'])
+  const ctx = createTestContext({ activeLocale: 'zh' })
+  bundle.plugin.apply(ctx)
 
-  plugin.apply({
-    effect: (activate: () => () => void) => disposers.push(activate()),
-    locale: {
-      register: (namespace: string, labels: Record<string, Record<string, string>>) => {
-        assert.equal(namespace, id)
-        for (const [locale, dictionary] of Object.entries(labels)) dictionaries.set(locale, dictionary)
-        return () => dictionaries.clear()
-      },
-    },
-    slots: {
-      inject: (name: string, activate: () => () => void) => {
-        assert.ok(name === footer || name === config)
-        disposers.push(activate())
-      },
-      register: (meta: { name: string; id?: string; key?: string; order?: number; locale: string }, render: Entry) => {
-        assert.equal(meta.locale, id)
-        if (meta.name === footer) {
-          assert.equal(meta.id, id)
-          assert.equal(meta.order, 200)
-        } else {
-          assert.equal(meta.name, config)
-          assert.equal(meta.key, bundleName)
-        }
-        entries.set(meta.name, render)
-        return () => { entries.delete(meta.name) }
-      },
-    },
-  })
+  const footerEntry = ctx.slots.require(footer)
+  const configEntry = ctx.slots.require(config)
+  assert.equal(footerEntry.options.locale, id)
+  assert.equal(footerEntry.options.id, id)
+  assert.equal(footerEntry.options.order, 200)
+  assert.equal(configEntry.options.locale, id)
+  assert.equal(configEntry.options.key, bundleName)
 
-  const tFor = (lang = 'zh'): Translate => (key, values) => {
-    let text = dictionaries.get(lang)?.[key] ?? key
-    if (values !== undefined) {
-      for (const [name, replacement] of Object.entries(values)) {
-        text = text.replaceAll(`{${name}}`, String(replacement))
-      }
-    }
-    return text
+  const roots = bundle.createRootManager()
+  const tFor = (lang = 'zh'): Translate => {
+    ctx.locale.setLocale(lang)
+    return ctx.locale.bind(id) as Translate
   }
 
   const idle: FooterRenderProps = {
@@ -200,80 +134,79 @@ function makeHarness(options: {
     useSessionStatus: select => select(new Map([['s1', { running: false }]])),
   }
 
-  function expand(element: React.ReactElement | null): React.ReactElement | null {
-    let current = element
-    while (current !== null && typeof current.type === 'function') {
-      current = (current.type as (props: unknown) => React.ReactElement | null)(current.props)
-    }
-    return current
-  }
-
   return {
-    env,
-    entries,
-    dictionaries,
+    storage: dom.localStorage,
+    emitStorage(key: string | null) {
+      dom.dispatchStorageEvent({ key })
+    },
+    listenerCount(type: string) {
+      return origWinListeners.get(type)?.size ?? 0
+    },
+    ctx,
     tFor,
+    slotCount: () => ctx.slots.size,
+    getDictionaries: () => ctx.locale.getNamespace(id),
     setNow(instant: string) { currentNow = Date.parse(instant) },
     preference(): PeakClockPreference {
-      const el = entries.get(footer)?.({ wide: true, t: tFor('zh') })
-      assert.ok(el)
-      return el.props.preference
+      return (footerEntry.component({ wide: true, t: tFor('zh') }) as { props: { preference: PeakClockPreference } }).props.preference
     },
-    renderFooter(instant: string, overrides: FooterRenderProps = {}, lang = 'zh') {
+    configPreference(): PeakClockPreference {
+      return (configEntry.component({ view: 'page', t: tFor('zh') }) as { props: { preference: PeakClockPreference } }).props.preference
+    },
+    renderFooter(instant: string, overrides: FooterRenderProps = {}, lang = 'zh'): HTMLElement | null {
       currentNow = Date.parse(instant)
-      const root = entries.get(footer)?.({ wide: true, t: tFor(lang), ...idle, ...overrides }) ?? null
-      return expand(root)
+      roots.unmountAll()
+      const mounted = roots.mountSlot(footerEntry, {
+        ownerProps: { wide: true, t: tFor(lang), ...idle, ...overrides },
+      })
+      return mounted.container.firstElementChild as HTMLElement | null
     },
-    renderConfig(view = 'page', lang = 'zh') {
-      const root = entries.get(config)?.({ view, t: tFor(lang) }) ?? null
-      return expand(root)
+    renderConfig(view = 'page', lang = 'zh'): HTMLElement | null {
+      roots.unmountAll()
+      const mounted = roots.mountSlot(configEntry, {
+        ownerProps: { view, t: tFor(lang) },
+      })
+      return mounted.container.firstElementChild as HTMLElement | null
     },
     cleanupEffects() {
-      for (const cleanup of effects.splice(0).reverse()) cleanup()
+      roots.unmountAll()
     },
     resources: () => ({
-      timeouts: env.timeouts.size,
+      timeouts: timeouts.size,
       intervals: intervals.size,
-      visibilityListeners: docListeners.get('visibilitychange')?.size ?? 0,
-      localized: dictionaries.size > 0,
+      visibilityListeners: visibilityListeners.size,
+      localized: ctx.locale.namespaceCount > 0,
     }),
     dispose() {
-      for (const cleanup of effects.splice(0).reverse()) cleanup()
-      for (const dispose of disposers.splice(0).reverse()) dispose()
+      roots.unmountAll()
+      ctx.disposeSync()
+      ctx.assertClean()
+      dom.localStorage.setBlocked(false)
+      for (const fn of restore.reverse()) fn()
     },
   }
 }
 
-function stylesOf(element: React.ReactElement): string {
-  const children = React.Children.toArray((element.props as { children: React.ReactNode }).children)
-  const style = children.find(child => React.isValidElement(child) && child.type === 'style')
-  assert.ok(React.isValidElement<{ children: string }>(style))
-  return style.props.children
+function stylesOf(element: HTMLElement): string {
+  return element.querySelector('style')?.textContent ?? ''
 }
 
-function visibleTextOf(node: React.ReactNode): string {
-  if (node == null || typeof node === 'boolean') return ''
-  if (typeof node === 'string' || typeof node === 'number') return String(node)
-  if (Array.isArray(node)) return node.map(visibleTextOf).join('')
-  if (React.isValidElement(node)) {
-    if (node.type === 'style') return ''
-    return visibleTextOf((node.props as { children?: React.ReactNode }).children)
-  }
-  return ''
+function visibleTextOf(element: HTMLElement): string {
+  const clone = element.cloneNode(true) as HTMLElement
+  for (const style of clone.querySelectorAll('style')) style.remove()
+  return clone.textContent ?? ''
 }
 
 test('registers footer (order 200), bundle config slot, and all 8 locales, then cleans up on dispose', () => {
   const h = makeHarness()
-  const renderFooter = h.entries.get(footer)
-  const renderConfig = h.entries.get(config)
-  assert.ok(renderFooter && renderConfig)
-  assert.equal(renderConfig({ view: 'summary', t: h.tFor('zh') }), null)
-  const footerEl = renderFooter({ wide: true, t: h.tFor('zh') })
-  const settingsEl = renderConfig({ view: 'page', t: h.tFor('zh') })
-  assert.ok(React.isValidElement(footerEl) && React.isValidElement(settingsEl))
-  assert.equal(footerEl.props.preference, settingsEl.props.preference)
-  assert.deepEqual([...h.dictionaries.keys()].sort(), ['de', 'en', 'es', 'fr', 'ja', 'pt', 'ru', 'zh'])
-  for (const labels of h.dictionaries.values()) {
+  assert.ok(!h.renderConfig('summary', 'zh'))
+  const footerEl = h.renderFooter('2026-11-24T10:30:00+08:00')
+  const settingsEl = h.renderConfig('page', 'zh')
+  assert.ok(footerEl && settingsEl)
+  assert.equal(h.preference(), h.configPreference())
+  const dictionaries = h.getDictionaries()
+  assertEightLocaleParity(dictionaries)
+  for (const labels of Object.values(dictionaries)) {
     assert.ok(labels.displayStyle && labels.styleTimeline && labels.styleText)
     assert.ok(labels.showCountdown && labels.countdownFormat && labels.localizedFormat && labels.resetFormat)
     assert.ok(labels['state.peak'] && labels['state.valley'] && labels['state.holiday'])
@@ -281,26 +214,24 @@ test('registers footer (order 200), bundle config slot, and all 8 locales, then 
     assert.ok(labels.uncovered && labels.coverage && labels['coverage.tail'])
   }
   h.dispose()
-  assert.equal(h.entries.size, 0)
-  assert.equal(h.dictionaries.size, 0)
+  assert.equal(h.slotCount(), 0)
+  assert.equal(h.getDictionaries(), undefined)
 })
 
 test('timeline style defaults to the countdown capsule and can fall back to the dot', () => {
   const h = makeHarness()
   // Collapsed sidebar returns null and mounts no timer
-  assert.equal(h.renderFooter('2026-11-24T10:30:00+08:00', { wide: false }), null)
+  assert.ok(!h.renderFooter('2026-11-24T10:30:00+08:00', { wide: false }))
   assert.equal(h.resources().timeouts, 0)
 
   // Expanded sidebar defaults to the hollow capsule with the localized duration
   const defaultCapsule = h.renderFooter('2026-11-24T10:30:00+08:00')
   assert.ok(defaultCapsule)
-  assert.equal((defaultCapsule.props as { className?: string }).className, 'dsh-peak-clock-timeline')
-  const capsuleChildren = React.Children.toArray((defaultCapsule.props as { children?: React.ReactNode }).children) as React.ReactElement[]
-  assert.ok(capsuleChildren.some(child => String((child.props as { className?: string }).className).includes('dsh-peak-clock-countdown')))
+  assert.equal(defaultCapsule.className, 'dsh-peak-clock-timeline')
+  assert.ok(defaultCapsule.querySelector('.dsh-peak-clock-countdown'))
   assert.equal(visibleTextOf(defaultCapsule), '1小时 30分')
-  const styleProp = (defaultCapsule.props as { style?: Record<string, string> }).style ?? {}
-  assert.match(styleProp['--dsh-peak-line'] ?? '', /linear-gradient\(in oklab to right/)
-  assert.match(String((defaultCapsule.props as { title?: string }).title), /峰时 · DeepSeek · 北京时间 10:30/)
+  assert.match(defaultCapsule.style.getPropertyValue('--dsh-peak-line'), /linear-gradient\(in oklab to right/)
+  assert.match(defaultCapsule.getAttribute('title') ?? '', /峰时 · DeepSeek · 北京时间 10:30/)
   assert.equal(h.resources().timeouts, 1)
   assert.equal(h.resources().visibilityListeners, 1)
   h.cleanupEffects()
@@ -312,9 +243,7 @@ test('timeline style defaults to the countdown capsule and can fall back to the 
   assert.equal(pref.setShowCountdown(false), true)
   const dotTree = h.renderFooter('2026-11-24T10:30:00+08:00')
   assert.ok(dotTree)
-  const dotChildren = React.Children.toArray((dotTree.props as { children?: React.ReactNode }).children) as React.ReactElement[]
-  const centerDot = dotChildren.find(child => String((child.props as { className?: string }).className).includes('dsh-peak-clock-dot'))
-  assert.ok(centerDot)
+  assert.ok(dotTree.querySelector('.dsh-peak-clock-dot'))
   assert.equal(visibleTextOf(dotTree), '')
   h.cleanupEffects()
 
@@ -344,10 +273,9 @@ test('weekend countdown has room for the final Chinese unit before clipping', ()
   assert.match(label, /inline-size: calc\(100% \+ 8px\);/)
   assert.match(label, /justify-self: center;/)
   assert.match(label, /text-overflow: ellipsis;/)
-  const children = React.Children.toArray((timeline.props as { children: React.ReactNode }).children)
-  const center = children.find(child => visibleTextOf(child) === '1天 23小时 49分')
-  assert.ok(React.isValidElement<{ children: React.ReactNode }>(center))
-  assert.ok(React.isValidElement(center.props.children) && center.props.children.type === 'span')
+  const center = timeline.querySelector('.dsh-peak-clock-countdown')
+  assert.ok(center?.querySelector('span'))
+  assert.equal(center.querySelector('span')?.textContent, '1天 23小时 49分')
   h.dispose()
 })
 
@@ -355,9 +283,9 @@ test('timeline style degrades explicitly for uncovered years', () => {
   const h = makeHarness()
   const zh = h.renderFooter('2028-01-03T10:00:00+08:00', {}, 'zh')
   assert.ok(zh)
-  assert.match(String((zh.props as { className?: string }).className), /dsh-peak-clock-timeline dsh-peak-clock-muted/)
+  assert.match(zh.className, /dsh-peak-clock-timeline dsh-peak-clock-muted/)
   assert.equal(visibleTextOf(zh), '节假日表未覆盖 2028')
-  assert.match(String((zh.props as { title?: string }).title), /只覆盖到 2027/)
+  assert.match(zh.getAttribute('title') ?? '', /只覆盖到 2027/)
   assert.match(stylesOf(zh), /\.dsh-peak-clock-muted \.dsh-peak-clock-countdown\s*\{[^}]*white-space: pre-wrap;/)
 
   const en = h.renderFooter('2028-01-03T10:00:00+08:00', {}, 'en')
@@ -387,7 +315,7 @@ test('both display styles share balanced footer spacing in wide and rail layouts
 
   const rail = h.renderFooter('2026-11-24T10:30:00+08:00', { wide: false })
   assert.ok(rail)
-  assert.match(String((rail.props as { className?: string }).className), /dsh-pkc-rail/)
+  assert.match(rail.className, /dsh-pkc-rail/)
   assert.match(stylesOf(rail), sharedRule)
   assert.match(stylesOf(rail), railRule)
   h.dispose()
@@ -411,20 +339,20 @@ test('text style renders peak, valley, holiday, and uncovered states from the un
   for (const [instant, tone, expected] of cases) {
     const rendered = h.renderFooter(instant)
     assert.ok(rendered)
-    assert.match(String((rendered.props as { className?: string }).className), new RegExp(`dsh-pkc-${tone}`))
+    assert.match(rendered.className, new RegExp(`dsh-pkc-${tone}`))
     assert.equal(visibleTextOf(rendered).trim(), expected)
     h.cleanupEffects()
   }
 
   // Localization in en and fr (including holiday)
   const peak = '2027-03-02T10:00:00+08:00'
-  assert.equal(visibleTextOf(h.renderFooter(peak, {}, 'en')).trim(), 'peak · 2h 0m to off-peak')
+  assert.equal(visibleTextOf(h.renderFooter(peak, {}, 'en')!).trim(), 'peak · 2h 0m to off-peak')
   h.cleanupEffects()
-  assert.equal(visibleTextOf(h.renderFooter(peak, {}, 'fr')).trim(), 'heures pleines · 2 h 0 min avant les heures creuses')
+  assert.equal(visibleTextOf(h.renderFooter(peak, {}, 'fr')!).trim(), 'heures pleines · 2 h 0 min avant les heures creuses')
   h.cleanupEffects()
-  assert.equal(visibleTextOf(h.renderFooter('2027-01-01T10:00:00+08:00', {}, 'en')).trim(), 'holiday · 2d 14h to off-peak')
+  assert.equal(visibleTextOf(h.renderFooter('2027-01-01T10:00:00+08:00', {}, 'en')!).trim(), 'holiday · 2d 14h to off-peak')
   h.cleanupEffects()
-  assert.equal(visibleTextOf(h.renderFooter('2028-01-03T10:00:00+08:00', {}, 'en')).trim(), 'no holiday table for 2028')
+  assert.equal(visibleTextOf(h.renderFooter('2028-01-03T10:00:00+08:00', {}, 'en')!).trim(), 'no holiday table for 2028')
   h.dispose()
 })
 
@@ -449,66 +377,67 @@ test('text style dims only while the visible main conversation runs and keeps a 
 
   const running = h.renderFooter(holiday, busy)
   assert.ok(running)
-  assert.match(String((running.props as { className?: string }).className), /dsh-pkc-muted/)
+  assert.match(running.className, /dsh-pkc-muted/)
   assert.equal(h.resources().intervals, 1)
   h.cleanupEffects()
   assert.equal(h.resources().intervals, 0)
 
   const idle = h.renderFooter(holiday)
   assert.ok(idle)
-  assert.match(String((idle.props as { className?: string }).className), /dsh-pkc-holiday/)
+  assert.match(idle.className, /dsh-pkc-holiday/)
   assert.equal(visibleTextOf(running), visibleTextOf(idle))
   h.cleanupEffects()
 
   const panelOpen = h.renderFooter(holiday, { ...busy, usePanelInfo: select => select({ activePanelId: 'settings' }) })
   assert.ok(panelOpen)
-  assert.match(String((panelOpen.props as { className?: string }).className), /dsh-pkc-holiday/)
+  assert.match(panelOpen.className, /dsh-pkc-holiday/)
   h.cleanupEffects()
 
   const rail = h.renderFooter('2027-03-02T10:00:00+08:00', { wide: false })
   assert.ok(rail)
-  assert.match(String((rail.props as { className?: string }).className), /dsh-pkc-rail/)
+  assert.match(rail.className, /dsh-pkc-rail/)
   assert.equal(visibleTextOf(rail).trim(), '')
-  assert.equal((rail.props as { title?: string }).title, (rail.props as { 'aria-label'?: string })['aria-label'])
-  assert.match(String((rail.props as { title?: string }).title), /峰时.*北京时间/)
+  assert.equal(rail.getAttribute('title'), rail.getAttribute('aria-label'))
+  assert.match(rail.getAttribute('title') ?? '', /峰时.*北京时间/)
   h.dispose()
 })
 
 test('settings panel mounts only on bundle config page, shows style selector, and toggles timeline controls', () => {
   const h = makeHarness()
-  assert.equal(h.entries.size, 2)
+  assert.equal(h.slotCount(), 2)
 
   // Default (timeline): SegmentedControl + Switch + Input + Button
   const timelinePanel = h.renderConfig('page', 'zh')
   assert.ok(timelinePanel)
-  assert.equal((timelinePanel.props as { className?: string }).className, 'knobs-panel dsh-peak-clock-settings')
+  assert.equal(timelinePanel.className, 'knobs-panel dsh-peak-clock-settings')
   const cssText = stylesOf(timelinePanel)
   assert.doesNotMatch(cssText, /plugins\.detail\.section/)
   assert.match(cssText, /@container \(max-width: 520px\)/)
   assert.match(cssText, /\[data-dsh-aggregate-member\]/)
-  const timelineSerialized = JSON.stringify(timelinePanel, (_key, value) => typeof value === 'function' ? value.name : value)
-  assert.match(timelineSerialized, /SegmentedControl/)
-  assert.match(timelineSerialized, /Switch/)
-  assert.match(timelineSerialized, /Input/)
-  assert.match(timelineSerialized, /Button/)
-  assert.match(timelineSerialized, /时间线/)
-  assert.match(timelineSerialized, /文字/)
-  assert.match(timelineSerialized, /显示峰谷切换倒计时/)
-  assert.match(timelineSerialized, /"checked":true/)
+  const tabs = [...timelinePanel.querySelectorAll('[role="tab"]')].map(el => el.textContent)
+  assert.deepEqual(tabs, ['时间线', '文字'])
+  const switchBtn = timelinePanel.querySelector<HTMLButtonElement>('[role="switch"]')
+  assert.ok(switchBtn)
+  assert.equal(switchBtn.getAttribute('aria-checked'), 'true')
+  assert.equal(switchBtn.getAttribute('aria-label'), '显示峰谷切换倒计时')
+  assert.ok(timelinePanel.querySelector('input'))
+  assert.ok(timelinePanel.querySelector('button[data-variant]'))
 
-  // Switching to text hides timeline-only countdown Switch & Input immediately
-  assert.equal(h.preference().setStyle('text'), true)
+  // Switching to text via real DOM hides timeline-only countdown Switch & Input immediately
+  const textTab = [...timelinePanel.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(el => el.textContent === '文字')
+  assert.ok(textTab)
+  bundle.react.act!(() => { textTab.click() })
+  assert.equal(h.preference().getStyle(), 'text')
   const textPanel = h.renderConfig('page', 'zh')
   assert.ok(textPanel)
-  const textSerialized = JSON.stringify(textPanel, (_key, value) => typeof value === 'function' ? value.name : value)
-  assert.match(textSerialized, /SegmentedControl/)
-  assert.doesNotMatch(textSerialized, /"Switch"/)
-  assert.doesNotMatch(textSerialized, /"Input"/)
+  assert.equal(textPanel.querySelectorAll('[role="tab"]').length, 2)
+  assert.ok(!textPanel.querySelector('[role="switch"]'))
+  assert.ok(!textPanel.querySelector('input'))
 
   // Footer immediately reflects text style without remounting
   const footerNow = h.renderFooter('2026-11-24T10:30:00+08:00')
   assert.ok(footerNow)
-  assert.match(String((footerNow.props as { className?: string }).className), /dsh-pkc-peak/)
+  assert.match(footerNow.className, /dsh-pkc-peak/)
   h.dispose()
 })
 
@@ -536,20 +465,20 @@ test('preferences persist under dsh.peak-clock.*, validate inputs, sync via stor
   assert.equal(changes, 3)
 
   // Cross-window storage event sync
-  first.env.emitStorage('unrelated.key')
+  first.emitStorage('unrelated.key')
   assert.equal(changes, 3)
-  first.env.emitStorage('dsh.peak-clock.display-style')
+  first.emitStorage('dsh.peak-clock.display-style')
   assert.equal(changes, 4)
-  first.env.emitStorage('dsh.peak-clock.show-countdown')
+  first.emitStorage('dsh.peak-clock.show-countdown')
   assert.equal(changes, 5)
-  first.env.emitStorage('dsh.peak-clock.countdown-format')
+  first.emitStorage('dsh.peak-clock.countdown-format')
   assert.equal(changes, 6)
-  first.env.emitStorage(null)
+  first.emitStorage(null)
   assert.equal(changes, 7)
 
   unsubscribe()
-  assert.equal(first.env.listenerCount('storage'), 0)
-  const snapshot = Object.fromEntries(first.env.data.entries())
+  assert.equal(first.listenerCount('storage'), 0)
+  const snapshot = first.storage.snapshot()
   first.dispose()
 
   // Second mount restores saved preferences and survives storage failure
@@ -559,15 +488,14 @@ test('preferences persist under dsh.peak-clock.*, validate inputs, sync via stor
   assert.equal(restored.getShowCountdown(), false)
   assert.equal(restored.getTemplate(), 'HH:mm')
 
-  const okSetItem = second.env.browser.localStorage.setItem
-  second.env.browser.localStorage.setItem = () => { throw new Error('Storage unavailable') }
+  second.storage.setBlocked({ write: true })
   assert.equal(restored.setStyle('timeline'), false)
   assert.equal(restored.setShowCountdown(true), false)
   assert.equal(restored.setTemplate(''), false)
   assert.equal(restored.getStyle(), 'text')
   assert.equal(restored.getShowCountdown(), false)
   assert.equal(restored.getTemplate(), 'HH:mm')
-  second.env.browser.localStorage.setItem = okSetItem
+  second.storage.setBlocked(false)
   assert.equal(restored.setTemplate(''), true)
   assert.equal(restored.getTemplate(), '')
   second.dispose()
