@@ -20,9 +20,9 @@ import {
 import {
   KNOBS_INPUT_GROUP_CLASS,
   KNOBS_PREVIEW_CLASS,
-  KNOBS_RESET_BUTTON_CLASS,
   KnobRow,
   KnobsPanel,
+  knobResetButtonProps,
 } from '@miorin/dsh-plugin-knobs-ui'
 import { createElement, useId, useState, useSyncExternalStore, type ChangeEvent, type KeyboardEvent } from 'react'
 import { formatDurationTemplate } from './duration.js'
@@ -161,7 +161,6 @@ export function DisplaySettings({ preference, t }: PropsLocale<typeof NS> & { pr
   const [failed, setFailed] = useState(false)
   const styleId = useId()
   const inputId = useId()
-  const resetLabel = tr(t, 'resetFormat')
   const text = draft ?? template
   const candidate = text.trim()
   const preview = formatDurationTemplate(147, candidate || EXAMPLE_TEMPLATE)
@@ -250,12 +249,8 @@ export function DisplaySettings({ preference, t }: PropsLocale<typeof NS> & { pr
           },
         }),
         createElement(Button, {
-          variant: 'outline',
-          size: 'sm',
-          className: KNOBS_RESET_BUTTON_CLASS,
-          icon: createElement(IconRefreshOutlineRegular, { size: 13 }),
-          title: resetLabel,
-          'aria-label': resetLabel,
+          ...knobResetButtonProps(tr(t, 'resetFormat'), tr(t, 'countdownFormat')),
+          icon: createElement(IconRefreshOutlineRegular),
           disabled: text === '' && template === '',
           onClick: () => saveTemplate(''),
         }),
