@@ -33,8 +33,8 @@ importers:
         specifier: 0.1.0
         version: 0.1.0
       '@miorin/dsh-plugin-knobs-ui':
-        specifier: link:../../packages/dsh-plugin-knobs-ui
-        version: link:../../packages/dsh-plugin-knobs-ui
+        specifier: 0.1.5
+        version: 0.1.5(react@19.3.1)
       '@miorin/dsh-plugin-test-kit':
         specifier: 0.1.1
         version: 0.1.1(jsdom@26.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -326,6 +326,12 @@ packages:
   '@miorin/dsh-client-preferences@0.1.0':
     resolution: {integrity: sha512-pvtLdXMoSD4gyFZYK7k2eaAOOK4JMvdg8mNxsjU303Q88z7Pi5dFUuqxFh+CU3t5IGZWEm+p0kIL6+eWWyGbOw==}
     engines: {node: ^22.18.0 || >=24.11.0}
+
+  '@miorin/dsh-plugin-knobs-ui@0.1.5':
+    resolution: {integrity: sha512-/h3vWgZW3jdyhzcYzHjdqTVIvyd3QjiqQWOWGBSkN9ULxh9r7V1FhqweyOxdJQQ+0fMR8WMPT8dHagSZjgKCCQ==}
+    engines: {node: ^22.18.0 || >=24.11.0}
+    peerDependencies:
+      react: ^18.3.0 || ^19.0.0
 
   '@miorin/dsh-plugin-test-kit@0.1.1':
     resolution: {integrity: sha512-Z8hPOPGpqEduHSn3h7n851kIoI0dJ/kKlLwrVip0tXayaO5edR/rmcKE1qwt48yhg9zJpQcrj6oYFEgCHxn2JQ==}
@@ -698,6 +704,10 @@ snapshots:
     optional: true
 
   '@miorin/dsh-client-preferences@0.1.0': {}
+
+  '@miorin/dsh-plugin-knobs-ui@0.1.5(react@19.3.1)':
+    dependencies:
+      react: 19.3.1
 
   '@miorin/dsh-plugin-test-kit@0.1.1(jsdom@26.1.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     optionalDependencies:

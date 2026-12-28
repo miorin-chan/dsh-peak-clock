@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.6 — 2026-12-28
+
+- Reload saved display preferences when the clock starts listening for changes again.
+- Give the countdown format reset icon a tooltip and an accessible name that identify the setting.
+
 ## 0.1.5 — 2026-12-26
 
 - Support the DSH 0.4.0 release line.
