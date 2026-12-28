@@ -88,6 +88,7 @@ const TIMELINE_STYLES = `${FOOTER_ENTRY_STYLES}
     inline-size: 7px;
     block-size: 7px;
     border-radius: 50%;
+    corner-shape: round;
   }
   .dsh-peak-clock-countdown {
     position: relative;
