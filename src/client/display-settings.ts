@@ -96,6 +96,14 @@ export function peakClockPreference(browser: PreferenceBrowser) {
   const notify = () => {
     if (!syncing) notifyPreferenceListeners(listeners)
   }
+  const syncFields = () => {
+    syncing = true
+    try {
+      for (const field of fields) field.sync()
+    } finally {
+      syncing = false
+    }
+  }
   for (const field of fields) field.subscribe(notify)
 
   return {
@@ -109,14 +117,10 @@ export function peakClockPreference(browser: PreferenceBrowser) {
       listeners.add(listener)
       if (unwatchStorage === undefined) {
         unwatchStorage = watchStorageKeys([STYLE_KEY, ENABLED_KEY, FORMAT_KEY], () => {
-          syncing = true
-          try {
-            for (const field of fields) field.sync()
-          } finally {
-            syncing = false
-          }
+          syncFields()
           notifyPreferenceListeners(listeners)
         }, browser)
+        syncFields()
       }
       return () => {
         listeners.delete(listener)

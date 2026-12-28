@@ -500,3 +500,27 @@ test('preferences persist under dsh.peak-clock.*, validate inputs, sync via stor
   assert.equal(restored.getTemplate(), '')
   second.dispose()
 })
+
+test('resubscribing syncs all three preference keys mutated while unsubscribed', () => {
+  const h = makeHarness()
+  const pref = h.preference()
+  const unsub = pref.subscribe(() => {})
+  assert.equal(pref.getStyle(), 'timeline')
+  assert.equal(pref.getShowCountdown(), true)
+  assert.equal(pref.getTemplate(), '')
+
+  unsub()
+  assert.equal(h.listenerCount('storage'), 0)
+
+  // Mutate all three keys directly while no subscriber is attached (no storage event emitted).
+  h.storage.setItem('dsh.peak-clock.display-style', 'text')
+  h.storage.setItem('dsh.peak-clock.show-countdown', 'false')
+  h.storage.setItem('dsh.peak-clock.countdown-format', 'HH:mm')
+
+  const resub = pref.subscribe(() => {})
+  assert.equal(pref.getStyle(), 'text')
+  assert.equal(pref.getShowCountdown(), false)
+  assert.equal(pref.getTemplate(), 'HH:mm')
+  resub()
+  h.dispose()
+})
