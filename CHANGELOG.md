@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7 — 2026-12-29
+
+- Pair round corner-shape on timeline dot and drop local test.
+
 ## 0.1.6 — 2026-12-28
 
 - Reload saved display preferences when the clock starts listening for changes again.
