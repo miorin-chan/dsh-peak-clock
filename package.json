@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-peak-clock",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "license": "MIT",
   "type": "module",
   "description": "Shows DeepSeek peak, off-peak, and holiday hours above the sidebar account row as a 12-hour timeline or a compact text countdown.",
@@ -32,7 +32,7 @@
     "docs/assets/screenshots/main-en-light.png"
   ],
   "engines": {
-    "dsh": ">=0.4.0-rc.1 <0.4.1-0"
+    "dsh": ">=0.4.1-alpha.1 <0.4.2-0"
   },
   "scripts": {
     "build": "pnpm run build:tools && node scripts/build.mjs",
@@ -44,13 +44,13 @@
     "check": "pnpm run build:tools && pnpm run test:unit && pnpm run typecheck && node scripts/build.mjs --check && node scripts/sync-types.mjs --check"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.3.0",
-    "@deepseek-ai/dsh-client-locale": "0.4.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.4.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-primitives": "0.4.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-renderer": "0.4.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-sidebar": "0.4.0-rc.1",
-    "@deepseek-ai/dsh-client-ui-slots": "0.4.0-rc.1",
+    "@deepseek-ai/cordis": "4.3.1-alpha.1",
+    "@deepseek-ai/dsh-client-locale": "0.4.1-alpha.1",
+    "@deepseek-ai/dsh-client-ui-plugin-manager": "0.4.1-alpha.1",
+    "@deepseek-ai/dsh-client-ui-primitives": "0.4.1-alpha.1",
+    "@deepseek-ai/dsh-client-ui-renderer": "0.4.1-alpha.1",
+    "@deepseek-ai/dsh-client-ui-sidebar": "0.4.1-alpha.1",
+    "@deepseek-ai/dsh-client-ui-slots": "0.4.1-alpha.1",
     "@miorin/dsh-client-preferences": "0.1.0",
     "@miorin/dsh-plugin-knobs-ui": "0.1.5",
     "@miorin/dsh-plugin-test-kit": "0.1.1",
