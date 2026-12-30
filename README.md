@@ -10,6 +10,8 @@ with two display styles that switch live from the plugin details page:
   Orange marks peak hours, blue marks off-peak hours, and green marks Chinese statutory holidays.
   A hollow countdown capsule replaces the central dot by default; turn it off in the details page to show the dot,
   and customize its format (`D`, `H`, `m`, and `[literal]`).
+  Hover over the line to see each period’s start and end in Beijing time, even with the countdown off.
+  An arrow marks the period under the pointer.
 - **Text**: a single row with a colored dot, current period (peak, off-peak, or holiday), and compact countdown.
   It dims to a hollow ring while the visible main conversation is running, and keeps an accessible dot
   when the sidebar collapses.

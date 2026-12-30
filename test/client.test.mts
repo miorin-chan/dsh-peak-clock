@@ -256,6 +256,51 @@ test('timeline style defaults to the countdown capsule and can fall back to the 
   h.dispose()
 })
 
+test('each timeline segment highlights its Beijing interval on hover even with the countdown off', t => {
+  const h = makeHarness()
+  t.after(() => h.dispose())
+  const now = '2026-11-24T02:30:00Z'
+  const timeline = h.renderFooter(now)
+  assert.ok(timeline)
+  const intervals = ['04:30–09:00 谷时', '09:00–12:00 峰时', '12:00–14:00 谷时', '14:00–16:30 峰时']
+  const summary = '峰时 · DeepSeek · 北京时间 10:30'
+  for (const countdown of [true, false]) {
+    if (!countdown) bundle.react.act!(() => { h.preference().setShowCountdown(false) })
+    const caption = countdown ? `${summary} · 距下次换色还有 1小时 30分` : summary
+    assert.equal(timeline.title, [caption, ...intervals].join('\n'))
+    assert.equal(timeline.getAttribute('aria-label'), [caption, ...intervals].join(' · '))
+    const segments = [...timeline.querySelectorAll<HTMLElement>('.dsh-peak-clock-segment')]
+    assert.equal(segments.length, intervals.length)
+    for (const [index, segment] of segments.entries()) {
+      assert.equal(segment.getAttribute('aria-hidden'), 'true')
+      const highlighted = [...intervals]
+      highlighted[index] = `▸ ${intervals[index]}`
+      assert.deepEqual(segment.title.split('\n'), [caption, ...highlighted])
+    }
+    // The center lies inside the second period, regardless of capsule width.
+    assert.equal(segments[1].style.left, '37.5%')
+    assert.equal(segments[1].style.right, '37.5%')
+  }
+})
+
+test('timeline hover distinguishes both Beijing dates and flags an uncovered new year', t => {
+  const h = makeHarness()
+  t.after(() => h.dispose())
+  const day = new Intl.DateTimeFormat(undefined, { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric' })
+  const dec = day.format(Date.parse('2026-12-31T15:00:00Z'))
+  const jan = day.format(Date.parse('2026-12-31T16:00:00Z'))
+  const holiday = h.renderFooter('2026-12-31T15:00:00Z', {}, 'en')
+  assert.ok(holiday)
+  assert.deepEqual(holiday.title.split('\n').slice(1), [
+    `${dec} 17:00–${dec} 18:00 Peak hours`,
+    `${dec} 18:00–${jan} 00:00 Off-peak hours`,
+    `${jan} 00:00–${jan} 05:00 Public holiday`,
+  ])
+  const unknown = h.renderFooter('2027-12-31T15:00:00Z')
+  assert.ok(unknown)
+  assert.ok(unknown.title.endsWith(`${jan} 00:00–${jan} 05:00 节假日表未覆盖 2028`))
+})
+
 test('weekend countdown has room for the final Chinese unit before clipping', () => {
   const h = makeHarness()
   const timeline = h.renderFooter('2026-12-19T09:11:00+08:00')

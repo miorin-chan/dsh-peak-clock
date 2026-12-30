@@ -36,6 +36,9 @@ const lineColor = (period: PricingPeriod | undefined) =>
 const beijingClock = new Intl.DateTimeFormat(undefined, {
   timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
 })
+const beijingDate = new Intl.DateTimeFormat(undefined, {
+  timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric',
+})
 
 const STATE_KEY = {
   peak: 'state.peak',
@@ -71,10 +74,18 @@ const FOOTER_ENTRY_STYLES = `
 
 const TIMELINE_STYLES = `${FOOTER_ENTRY_STYLES}
   .dsh-peak-clock-timeline {
+    position: relative;
     display: grid;
     grid-template: minmax(14px, auto) / minmax(0, 1fr) auto minmax(0, 1fr);
     padding-inline: var(--dsh-sidebar-row-padding, 12px);
     container-type: inline-size;
+  }
+  /* Use the full gradient width across all three tracks, excluding the sidebar padding. */
+  .dsh-peak-clock-segment {
+    position: absolute;
+    grid-area: 1 / 1 / 2 / -1;
+    inset-block: 0;
+    z-index: 1;
   }
   .dsh-peak-clock-timeline > span, .dsh-peak-clock-countdown::before { corner-shape: round; }
   /* The lines, the dot, and the capsule ring share one row-wide gradient, aligned at their start, end, or center. */
@@ -281,16 +292,24 @@ function PeakClockTimeline({ preference, t }: Pick<FooterProps, 'preference' | '
     tr(t, period), 'DeepSeek', `${tr(t, 'beijing')} ${beijingClock.format(now)}`,
     ...(duration === undefined ? [] : [tr(t, 'remaining', { duration })]),
   ].join(' · ')
+  const spansMidnight = beijingDate.format(start) !== beijingDate.format(end)
+  const endpoint = (time: number) => spansMidnight
+    ? `${beijingDate.format(time)} ${beijingClock.format(time)}`
+    : beijingClock.format(time)
   const intervals = segments.map(segment => {
     const label = segment.period === undefined
       ? `${tr(t, 'uncovered')} ${beijingYear(segment.start)}`
       : tr(t, segment.period)
-    return `${beijingClock.format(segment.start)}–${beijingClock.format(segment.end)} ${label}`
+    return `${endpoint(segment.start)}–${endpoint(segment.end)} ${label}`
   })
+  const tooltip = (hovered?: number) => [
+    caption,
+    ...intervals.map((line, index) => index === hovered ? `▸ ${line}` : line),
+  ].join('\n')
   return createElement('div', {
     className: 'dsh-peak-clock-timeline',
     role: 'img',
-    title: caption,
+    title: tooltip(),
     'aria-label': `${caption} · ${intervals.join(' · ')}`,
     style: {
       '--dsh-peak-period-color': COLORS[period],
@@ -298,6 +317,13 @@ function PeakClockTimeline({ preference, t }: Pick<FooterProps, 'preference' | '
     } as CSSProperties,
   },
     createElement('style', null, TIMELINE_STYLES),
+    segments.map((segment, index) => createElement('span', {
+      key: segment.start,
+      className: 'dsh-peak-clock-segment',
+      'aria-hidden': true,
+      title: tooltip(index),
+      style: { left: `${percent(segment.start)}%`, right: `${100 - percent(segment.end)}%` },
+    })),
     createElement('span', { className: 'dsh-peak-clock-line', 'aria-hidden': true }),
     createElement('span', {
       className: duration === undefined ? 'dsh-peak-clock-dot' : 'dsh-peak-clock-countdown',
