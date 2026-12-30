@@ -392,9 +392,10 @@ function PeakClockFooter(props: FooterProps) {
   return props.wide === false ? null : createElement(PeakClockTimeline, { preference: props.preference, t: props.t })
 }
 
-export const inject = ['slots', 'locale']
+export const inject = ['slots', 'locale'] satisfies (keyof Context)[]
+type PluginContext = Pick<Context, (typeof inject)[number] | 'effect'>
 
-export function apply(ctx: Context): void {
+export function apply(ctx: PluginContext): void {
   const preference = peakClockPreference(window)
   ctx.effect(() => ctx.locale.register(NS, LABELS), `${NS}: locale`)
   ctx.slots.inject(FOOTER_SLOT, () => ctx.slots.register(
