@@ -2,11 +2,12 @@ import assert from 'node:assert/strict'
 import { after, test } from 'node:test'
 import {
   assertEightLocaleParity,
+  createTestConfigForm,
   createTestContext,
   installDomEnvironment,
   loadClientBundle,
 } from '@miorin/dsh-plugin-test-kit'
-import type { PeakClockPreference } from '../src/client/display-settings.ts'
+import type { DisplayPreferences, PeakClockPreference } from '../src/client/display-settings.ts'
 
 const id = 'dsh-peak-clock'
 const bundleName = '@miorin/dsh-peak-clock'
@@ -46,7 +47,12 @@ function swapGlobal(target: Record<string, any>, name: string, value: unknown): 
   }
 }
 
+const defaults: DisplayPreferences = { style: 'timeline', showCountdown: true, template: '' }
+
 function makeHarness(options: {
+  value?: Partial<DisplayPreferences>
+  user?: Partial<DisplayPreferences>
+  loading?: boolean
   initialStorage?: Record<string, string>
   now?: number
 } = {}) {
@@ -62,13 +68,8 @@ function makeHarness(options: {
   let nextInterval = 1
   const visibilityListeners = new Set<EventListenerOrEventListenerObject>()
 
-  const origNow = Date.now
   const origDocAdd = dom.document.addEventListener.bind(dom.document)
   const origDocRemove = dom.document.removeEventListener.bind(dom.document)
-  const origWinListeners = new Map<string, Set<EventListenerOrEventListenerObject>>()
-  const origWinAdd = dom.window.addEventListener.bind(dom.window)
-  const origWinRemove = dom.window.removeEventListener.bind(dom.window)
-
   const restore = [
     swapGlobal(Date, 'now', () => currentNow),
     swapGlobal(dom.window, 'setTimeout', (_cb: () => void, _delay?: number) => {
@@ -97,21 +98,13 @@ function makeHarness(options: {
       if (type === 'visibilitychange') visibilityListeners.delete(listener)
       return origDocRemove(type, listener, opts)
     }),
-    swapGlobal(dom.window, 'addEventListener', (type: string, listener: EventListenerOrEventListenerObject, opts?: any) => {
-      let bucket = origWinListeners.get(type)
-      if (!bucket) { bucket = new Set(); origWinListeners.set(type, bucket) }
-      bucket.add(listener)
-      return origWinAdd(type, listener, opts)
-    }),
-    swapGlobal(dom.window, 'removeEventListener', (type: string, listener: EventListenerOrEventListenerObject, opts?: any) => {
-      origWinListeners.get(type)?.delete(listener)
-      return origWinRemove(type, listener, opts)
-    }),
   ]
-  void origNow
 
-  assert.deepEqual(Array.from(bundle.plugin.inject), ['slots', 'locale'])
-  const ctx = createTestContext({ activeLocale: 'zh' })
+  assert.deepEqual(Array.from(bundle.plugin.inject), ['slots', 'locale', 'configForms'])
+  const ctx = createTestContext({ activeLocale: 'zh', strictConfigForms: true })
+  const form = ctx.configForms.register(id, createTestConfigForm<DisplayPreferences>({ ...defaults, ...options.value }, {
+    status: options.loading ? 'loading' : 'ready', user: options.user, revision: 7,
+  }))
   bundle.plugin.apply(ctx)
 
   const footerEntry = ctx.slots.require(footer)
@@ -136,12 +129,7 @@ function makeHarness(options: {
 
   return {
     storage: dom.localStorage,
-    emitStorage(key: string | null) {
-      dom.dispatchStorageEvent({ key })
-    },
-    listenerCount(type: string) {
-      return origWinListeners.get(type)?.size ?? 0
-    },
+    form,
     ctx,
     tFor,
     slotCount: () => ctx.slots.size,
@@ -218,7 +206,7 @@ test('registers footer (order 200), bundle config slot, and all 8 locales, then 
   assert.equal(h.getDictionaries(), undefined)
 })
 
-test('timeline style defaults to the countdown capsule and can fall back to the dot', () => {
+test('timeline style defaults to the countdown capsule and can fall back to the dot', async () => {
   const h = makeHarness()
   // Collapsed sidebar returns null and mounts no timer
   assert.ok(!h.renderFooter('2026-11-24T10:30:00+08:00', { wide: false }))
@@ -240,7 +228,7 @@ test('timeline style defaults to the countdown capsule and can fall back to the 
 
   // Turning the switch off restores the center dot
   const pref = h.preference()
-  assert.equal(pref.setShowCountdown(false), true)
+  assert.equal(await pref.set('showCountdown', false), true)
   const dotTree = h.renderFooter('2026-11-24T10:30:00+08:00')
   assert.ok(dotTree)
   assert.ok(dotTree.querySelector('.dsh-peak-clock-dot'))
@@ -248,8 +236,8 @@ test('timeline style defaults to the countdown capsule and can fall back to the 
   h.cleanupEffects()
 
   // Re-enabling the switch with a custom template renders the capsule
-  assert.equal(pref.setShowCountdown(true), true)
-  assert.equal(pref.setTemplate('HH:mm'), true)
+  assert.equal(await pref.set('showCountdown', true), true)
+  assert.equal(await pref.set('template', 'HH:mm'), true)
   const customCapsule = h.renderFooter('2026-11-24T10:30:00+08:00')
   assert.ok(customCapsule)
   assert.equal(visibleTextOf(customCapsule), '01:30')
@@ -265,7 +253,7 @@ test('each timeline segment highlights its Beijing interval on hover even with t
   const intervals = ['04:30–09:00 谷时', '09:00–12:00 峰时', '12:00–14:00 谷时', '14:00–16:30 峰时']
   const summary = '峰时 · DeepSeek · 北京时间 10:30'
   for (const countdown of [true, false]) {
-    if (!countdown) bundle.react.act!(() => { h.preference().setShowCountdown(false) })
+    if (!countdown) bundle.react.act!(() => { h.form.replaceValue({ ...defaults, showCountdown: false }) })
     const caption = countdown ? `${summary} · 距下次换色还有 1小时 30分` : summary
     assert.equal(timeline.title, [caption, ...intervals].join('\n'))
     assert.equal(timeline.getAttribute('aria-label'), [caption, ...intervals].join(' · '))
@@ -351,7 +339,7 @@ test('both display styles share balanced footer spacing in wide and rail layouts
   assert.match(stylesOf(timeline), sharedRule)
   h.cleanupEffects()
 
-  assert.equal(h.preference().setStyle('text'), true)
+  h.form.replaceValue({ ...defaults, style: 'text' })
   const text = h.renderFooter('2026-11-24T10:30:00+08:00')
   assert.ok(text)
   assert.match(stylesOf(text), wrapRule)
@@ -367,7 +355,7 @@ test('both display styles share balanced footer spacing in wide and rail layouts
 })
 
 test('text style renders peak, valley, holiday, and uncovered states from the unified schedule', () => {
-  const h = makeHarness({ initialStorage: { 'dsh.peak-clock.display-style': 'text' } })
+  const h = makeHarness({ value: { style: 'text' } })
   const cases = [
     ['2026-11-27T23:10:00+08:00', 'valley', '谷时 · 2天9小时后转峰'],
     ['2026-11-30T09:05:00+08:00', 'peak', '峰时 · 2小时55分后转谷'],
@@ -401,22 +389,8 @@ test('text style renders peak, valley, holiday, and uncovered states from the un
   h.dispose()
 })
 
-test('the switch countdown is on by default and only an explicit opt-out disables it', () => {
-  const initial = makeHarness()
-  assert.equal(initial.preference().getShowCountdown(), true)
-  initial.dispose()
-
-  const optedOut = makeHarness({ initialStorage: { 'dsh.peak-clock.show-countdown': 'false' } })
-  assert.equal(optedOut.preference().getShowCountdown(), false)
-  optedOut.dispose()
-
-  const unexpected = makeHarness({ initialStorage: { 'dsh.peak-clock.show-countdown': 'unexpected' } })
-  assert.equal(unexpected.preference().getShowCountdown(), true)
-  unexpected.dispose()
-})
-
 test('text style dims only while the visible main conversation runs and keeps a rail dot when collapsed', () => {
-  const h = makeHarness({ initialStorage: { 'dsh.peak-clock.display-style': 'text' } })
+  const h = makeHarness({ value: { style: 'text' } })
   const holiday = '2027-01-01T10:00:00+08:00'
   const busy: FooterRenderProps = { useSessionStatus: select => select({ s1: { running: true } }) }
 
@@ -447,7 +421,7 @@ test('text style dims only while the visible main conversation runs and keeps a 
   h.dispose()
 })
 
-test('settings panel mounts only on bundle config page, shows style selector, and toggles timeline controls', () => {
+test('settings panel mounts only on bundle config page, shows style selector, and toggles timeline controls', async () => {
   const h = makeHarness()
   assert.equal(h.slotCount(), 2)
 
@@ -471,8 +445,8 @@ test('settings panel mounts only on bundle config page, shows style selector, an
   // Switching to text via real DOM hides timeline-only countdown Switch & Input immediately
   const textTab = [...timelinePanel.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find(el => el.textContent === '文字')
   assert.ok(textTab)
-  bundle.react.act!(() => { textTab.click() })
-  assert.equal(h.preference().getStyle(), 'text')
+  await bundle.react.act!(async () => { textTab.click() })
+  assert.deepEqual(h.form.getSnapshot().user, { style: 'text' })
   const textPanel = h.renderConfig('page', 'zh')
   assert.ok(textPanel)
   assert.equal(textPanel.querySelectorAll('[role="tab"]').length, 2)
@@ -486,86 +460,100 @@ test('settings panel mounts only on bundle config page, shows style selector, an
   h.dispose()
 })
 
-test('preferences persist under dsh.peak-clock.*, validate inputs, sync via storage events, and survive rejected writes', () => {
-  const first = makeHarness({
+test('seeds only valid missing fields and clears just the unchanged browser keys', async t => {
+  const h = makeHarness({
+    loading: true,
+    user: { style: 'timeline' },
     initialStorage: {
-      'dsh.peak-clock.display-style': 'invalid-style',
-      'dsh.peak-clock.show-countdown': 'true',
-      'dsh.peak-clock.countdown-format': 'iso',
+      'dsh.peak-clock.display-style': 'text',
+      'dsh.peak-clock.show-countdown': 'false',
+      'dsh.peak-clock.countdown-format': ' HH:mm ',
     },
   })
-  const pref = first.preference()
-  assert.equal(pref.getStyle(), 'timeline')
-  assert.equal(pref.getShowCountdown(), true)
-  assert.equal(pref.getTemplate(), '')
-
-  let changes = 0
-  const unsubscribe = pref.subscribe(() => { changes += 1 })
-  assert.equal(pref.setStyle('text'), true)
-  assert.equal(pref.getStyle(), 'text')
-  assert.equal(pref.setStyle('unknown' as 'timeline'), false)
-  assert.equal(pref.setTemplate(' HH:mm '), true)
-  assert.equal(pref.setTemplate('HH:mm:ss'), false)
-  assert.equal(pref.setShowCountdown(false), true)
-  assert.equal(changes, 3)
-
-  // Cross-window storage event sync
-  first.emitStorage('unrelated.key')
-  assert.equal(changes, 3)
-  first.emitStorage('dsh.peak-clock.display-style')
-  assert.equal(changes, 4)
-  first.emitStorage('dsh.peak-clock.show-countdown')
-  assert.equal(changes, 5)
-  first.emitStorage('dsh.peak-clock.countdown-format')
-  assert.equal(changes, 6)
-  first.emitStorage(null)
-  assert.equal(changes, 7)
-
-  unsubscribe()
-  assert.equal(first.listenerCount('storage'), 0)
-  const snapshot = first.storage.snapshot()
-  first.dispose()
-
-  // Second mount restores saved preferences and survives storage failure
-  const second = makeHarness({ initialStorage: snapshot })
-  const restored = second.preference()
-  assert.equal(restored.getStyle(), 'text')
-  assert.equal(restored.getShowCountdown(), false)
-  assert.equal(restored.getTemplate(), 'HH:mm')
-
-  second.storage.setBlocked({ write: true })
-  assert.equal(restored.setStyle('timeline'), false)
-  assert.equal(restored.setShowCountdown(true), false)
-  assert.equal(restored.setTemplate(''), false)
-  assert.equal(restored.getStyle(), 'text')
-  assert.equal(restored.getShowCountdown(), false)
-  assert.equal(restored.getTemplate(), 'HH:mm')
-  second.storage.setBlocked(false)
-  assert.equal(restored.setTemplate(''), true)
-  assert.equal(restored.getTemplate(), '')
-  second.dispose()
+  t.after(() => h.dispose())
+  const node = h.renderFooter('2026-11-24T10:30:00+08:00')!
+  const container = node.parentElement!
+  assert.match(node.className, /dsh-pkc-peak/)
+  await bundle.react.act!(async () => {
+    h.form.setStatus('ready')
+    // A newer browser edit arrives while the Host write is in flight.
+    h.storage.setItem('dsh.peak-clock.countdown-format', 'mm')
+  })
+  assert.deepEqual(h.form.writes, [{
+    kind: 'mutate', expectedRevision: 7, ops: [
+      { op: 'set', path: ['showCountdown'], value: false },
+      { op: 'set', path: ['template'], value: 'HH:mm' },
+    ],
+  }])
+  assert.deepEqual(h.storage.snapshot(), {
+    'dsh.peak-clock.display-style': 'text',
+    'dsh.peak-clock.countdown-format': 'mm',
+  })
+  assert.ok(container.querySelector('.dsh-peak-clock-dot'))
+  bundle.react.act!(() => { h.form.replaceValue({ ...defaults, template: 'HH:mm' }) })
+  assert.equal(visibleTextOf(container.firstElementChild as HTMLElement), '01:30')
 })
 
-test('resubscribing syncs all three preference keys mutated while unsubscribed', () => {
-  const h = makeHarness()
-  const pref = h.preference()
-  const unsub = pref.subscribe(() => {})
-  assert.equal(pref.getStyle(), 'timeline')
-  assert.equal(pref.getShowCountdown(), true)
-  assert.equal(pref.getTemplate(), '')
-
-  unsub()
-  assert.equal(h.listenerCount('storage'), 0)
-
-  // Mutate all three keys directly while no subscriber is attached (no storage event emitted).
-  h.storage.setItem('dsh.peak-clock.display-style', 'text')
-  h.storage.setItem('dsh.peak-clock.show-countdown', 'false')
-  h.storage.setItem('dsh.peak-clock.countdown-format', 'HH:mm')
-
-  const resub = pref.subscribe(() => {})
-  assert.equal(pref.getStyle(), 'text')
-  assert.equal(pref.getShowCountdown(), false)
-  assert.equal(pref.getTemplate(), 'HH:mm')
-  resub()
+test('corrupt browser values do not create profile overrides', () => {
+  const h = makeHarness({ initialStorage: {
+    'dsh.peak-clock.display-style': 'bad',
+    'dsh.peak-clock.show-countdown': '0',
+    'dsh.peak-clock.countdown-format': 'HH:mm:ss',
+  } })
+  assert.deepEqual(h.preference().getSnapshot(), defaults)
+  assert.deepEqual(h.form.writes, [])
   h.dispose()
+})
+
+test('controls wait for writable settings and report a rejected save without changing the clock', async t => {
+  const h = makeHarness({ loading: true })
+  t.after(() => h.dispose())
+  const panel = h.renderConfig()!
+  const toggle = panel.querySelector<HTMLButtonElement>('[role="switch"]')!
+  assert.ok(toggle.disabled)
+  bundle.react.act!(() => h.form.publish({ status: 'ready', writable: false }))
+  assert.ok(panel.querySelector('input')?.disabled)
+  assert.ok(panel.querySelector<HTMLButtonElement>('[role="tab"]')?.disabled)
+  assert.deepEqual(h.form.writes, [])
+  bundle.react.act!(() => h.form.setWritable(true))
+  h.form.setRejectWrites(true)
+  await bundle.react.act!(async () => { toggle.click() })
+  assert.equal(toggle.getAttribute('aria-checked'), 'true')
+  assert.match(visibleTextOf(panel), /无法保存此显示偏好/)
+  h.form.setRejectWrites(false)
+  await bundle.react.act!(async () => { toggle.click() })
+  assert.equal(toggle.getAttribute('aria-checked'), 'false')
+  assert.doesNotMatch(visibleTextOf(panel), /无法保存此显示偏好/)
+  assert.deepEqual(h.storage.snapshot(), {})
+})
+
+test('template editor rejects invalid tokens, preserves a failed draft and resets through Cordis', async t => {
+  const h = makeHarness()
+  t.after(() => h.dispose())
+  const panel = h.renderConfig()!
+  const input = panel.querySelector('input')!
+  async function enter(value: string) {
+    const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!
+    bundle.react.act!(() => {
+      setter.call(input, value)
+      input.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
+    })
+    await bundle.react.act!(async () => {
+      input.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+  }
+  await enter('HH:mm:ss')
+  assert.equal(input.getAttribute('aria-invalid'), 'true')
+  assert.deepEqual(h.form.writes, [])
+  h.form.setRejectWrites(true)
+  await enter('HH:mm')
+  assert.equal(input.value, 'HH:mm')
+  assert.equal(h.preference().getSnapshot().template, '')
+  assert.match(visibleTextOf(panel), /无法保存此显示偏好/)
+  h.form.setRejectWrites(false)
+  await enter(' HH:mm ')
+  assert.deepEqual(h.form.getSnapshot().user, { template: 'HH:mm' })
+  await bundle.react.act!(async () => { panel.querySelector<HTMLButtonElement>('button[data-variant]')!.click() })
+  assert.equal(input.value, '')
+  assert.deepEqual(h.form.getSnapshot().user, { template: '' })
 })

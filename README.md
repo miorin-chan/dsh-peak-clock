@@ -16,13 +16,16 @@ with two display styles that switch live from the plugin details page:
   It dims to a hollow ring while the visible main conversation is running, and keeps an accessible dot
   when the sidebar collapses.
 
-Preferences are stored per browser (`dsh.peak-clock.*`) and sync across windows.
+The display style, countdown switch and format are shared by clients using the same DSH profile.
+On upgrade, valid browser preferences fill missing choices.
+Existing profile choices take priority.
 When the Beijing calendar year falls outside the bundled holiday table (2026–2027),
 both styles degrade to a muted notice instead of guessing.
 
 ## Install from source
 
-Use Node.js 22.18 or later and pnpm.
+Use Node.js 22.18 or later and pnpm. This checkout links to `../../packages/dsh-client-preferences`.
+Build that package first.
 In this directory, run `pnpm install --frozen-lockfile`, then select this directory in **Plugins** > **Add plugin**.
 Configure the display style and timeline countdown in **Plugins** > **Peak clock**.
 

@@ -44,7 +44,7 @@ const en = {
 }
 
 type OwnLabel = keyof typeof en
-export type Label = OwnLabel | 'localOnly'
+export type Label = OwnLabel | 'unavailable' | 'readOnly'
 
 export const LABELS = withKnobsLabels({
   en,

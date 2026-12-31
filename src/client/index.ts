@@ -17,7 +17,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import { createElement, useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import { DisplaySettings, peakClockPreference, type PeakClockPreference } from './display-settings.js'
+import { DisplaySettings, peakClockPreference, type DisplayPreferences, type PeakClockPreference } from './display-settings.js'
 import { formatCompactRemain, formatDuration, formatDurationTemplate } from './duration.js'
 import { LABELS, NS, tr, type Label } from './labels.js'
 import { LAST_COVERED_YEAR, beijingYear, nextChangeAt, periodAt, timelineAt, type PricingPeriod } from './schedule.js'
@@ -235,8 +235,7 @@ function mainSessionRunning(
 }
 
 function PeakClockTimeline({ preference, t }: Pick<FooterProps, 'preference' | 't'>) {
-  const showCountdown = useSyncExternalStore(preference.subscribe, preference.getShowCountdown)
-  const template = useSyncExternalStore(preference.subscribe, preference.getTemplate)
+  const { showCountdown, template } = useSyncExternalStore(preference.subscribe, preference.getSnapshot)
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
     let timer: number
@@ -387,16 +386,17 @@ function PeakClockText(props: FooterProps) {
 }
 
 function PeakClockFooter(props: FooterProps) {
-  const style = useSyncExternalStore(props.preference.subscribe, props.preference.getStyle)
+  const { style } = useSyncExternalStore(props.preference.subscribe, props.preference.getSnapshot)
   if (style === 'text') return createElement(PeakClockText, props)
   return props.wide === false ? null : createElement(PeakClockTimeline, { preference: props.preference, t: props.t })
 }
 
-export const inject = ['slots', 'locale'] satisfies (keyof Context)[]
+export const inject = ['slots', 'locale', 'configForms'] satisfies (keyof Context)[]
 type PluginContext = Pick<Context, (typeof inject)[number] | 'effect'>
 
 export function apply(ctx: PluginContext): void {
-  const preference = peakClockPreference(window)
+  const preference = peakClockPreference(ctx.configForms.get<DisplayPreferences>(NS))
+  ctx.effect(() => preference.dispose, `${NS}: preferences`)
   ctx.effect(() => ctx.locale.register(NS, LABELS), `${NS}: locale`)
   ctx.slots.inject(FOOTER_SLOT, () => ctx.slots.register(
     { name: FOOTER_SLOT, id: NS, order: 200, locale: NS },

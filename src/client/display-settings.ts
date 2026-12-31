@@ -9,20 +9,15 @@ import {
   Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
-import {
-  createPreferenceField,
-  enumPreferenceCodec,
-  notifyPreferenceListeners,
-  resolveLocalStorage,
-  watchStorageKeys,
-  type PreferenceCodec,
-} from '@miorin/dsh-client-preferences/storage'
+import type { ConfigForm } from '@deepseek-ai/dsh-client-ui-settings/client'
+import { createProfilePreferences } from '@miorin/dsh-client-preferences/profile'
 import {
   KNOBS_INPUT_GROUP_CLASS,
   KNOBS_PREVIEW_CLASS,
   KnobRow,
   KnobsPanel,
   knobResetButtonProps,
+  useKnobSave,
 } from '@miorin/dsh-plugin-knobs-ui'
 import { createElement, useId, useState, useSyncExternalStore, type ChangeEvent, type KeyboardEvent } from 'react'
 import { formatDurationTemplate } from './duration.js'
@@ -36,101 +31,50 @@ export const ENABLED_KEY = 'dsh.peak-clock.show-countdown'
 export const FORMAT_KEY = 'dsh.peak-clock.countdown-format'
 const EXAMPLE_TEMPLATE = 'HH:mm'
 
-type PreferenceBrowser = Pick<Window, 'localStorage' | 'addEventListener' | 'removeEventListener'>
-
-export function isDisplayStyle(value: unknown): value is DisplayStyle {
-  return value === 'timeline' || value === 'text'
+export interface DisplayPreferences {
+  style: DisplayStyle
+  showCountdown: boolean
+  template: string
 }
 
-const styleCodec = enumPreferenceCodec<DisplayStyle>(['timeline', 'text'], 'timeline')
-
-// The switch countdown is on by default; only an explicit opt-out disables it.
-const countdownCodec: PreferenceCodec<boolean> = {
-  parse: raw => raw !== 'false',
-  format: value => String(value),
-  validate: value => typeof value === 'boolean',
-  equals: Object.is,
+function validTemplate(value: unknown): value is string {
+  return typeof value === 'string' && (value === '' || formatDurationTemplate(0, value) !== undefined)
 }
 
-const formatCodec: PreferenceCodec<string> = {
-  parse(raw) {
-    const normalized = raw?.trim() ?? ''
-    return formatDurationTemplate(0, normalized) === undefined ? '' : normalized
-  },
-  format: value => value.trim(),
-  validate(value) {
-    const normalized = value.trim()
-    return normalized === '' || formatDurationTemplate(0, normalized) !== undefined
-  },
-  equals: Object.is,
-}
-
-/** Display preferences shared by the details page and sidebar within this browser. */
-export function peakClockPreference(browser: PreferenceBrowser) {
-  const storage = () => resolveLocalStorage(() => browser.localStorage)
-  const style = createPreferenceField<DisplayStyle>({
-    key: STYLE_KEY,
-    codec: styleCodec,
-    storage,
-    onWriteFailure: 'keep',
-    listenStorage: false,
-  })
-  const showCountdown = createPreferenceField<boolean>({
-    key: ENABLED_KEY,
-    codec: countdownCodec,
-    storage,
-    onWriteFailure: 'keep',
-    listenStorage: false,
-  })
-  const template = createPreferenceField<string>({
-    key: FORMAT_KEY,
-    codec: formatCodec,
-    storage,
-    onWriteFailure: 'keep',
-    listenStorage: false,
-  })
-  const fields = [style, showCountdown, template] as const
-  const listeners = new Set<() => void>()
-  let syncing = false
-  let unwatchStorage: (() => void) | undefined
-  const notify = () => {
-    if (!syncing) notifyPreferenceListeners(listeners)
-  }
-  const syncFields = () => {
-    syncing = true
-    try {
-      for (const field of fields) field.sync()
-    } finally {
-      syncing = false
-    }
-  }
-  for (const field of fields) field.subscribe(notify)
-
+function legacy<T>(key: string, decode: (raw: string) => T | undefined) {
+  let original: string | null | undefined
   return {
-    getStyle: style.getSnapshot,
-    setStyle: (next: DisplayStyle) => style.set(next),
-    getShowCountdown: showCountdown.getSnapshot,
-    setShowCountdown: (enabled: boolean) => showCountdown.set(enabled),
-    getTemplate: template.getSnapshot,
-    setTemplate: (value: string) => template.set(value),
-    subscribe(listener: () => void) {
-      listeners.add(listener)
-      if (unwatchStorage === undefined) {
-        unwatchStorage = watchStorageKeys([STYLE_KEY, ENABLED_KEY, FORMAT_KEY], () => {
-          syncFields()
-          notifyPreferenceListeners(listeners)
-        }, browser)
-        syncFields()
-      }
-      return () => {
-        listeners.delete(listener)
-        if (listeners.size === 0 && unwatchStorage !== undefined) {
-          unwatchStorage()
-          unwatchStorage = undefined
-        }
+    readLegacy() {
+      const raw = window.localStorage.getItem(key)
+      if (original === undefined) original = raw
+      return raw === null || raw !== original ? undefined : decode(raw)
+    },
+    clearLegacy(value: T) {
+      if (original != null && decode(original) === value && window.localStorage.getItem(key) === original) {
+        window.localStorage.removeItem(key)
       }
     },
   }
+}
+
+export function peakClockPreference(form: ConfigForm<DisplayPreferences>) {
+  return createProfilePreferences<DisplayPreferences>(form, {
+    style: {
+      defaultValue: 'timeline',
+      validate: (value): value is DisplayStyle => value === 'timeline' || value === 'text',
+      ...legacy(STYLE_KEY, raw => raw === 'timeline' || raw === 'text' ? raw : undefined),
+    },
+    showCountdown: {
+      defaultValue: true,
+      validate: (value): value is boolean => typeof value === 'boolean',
+      ...legacy(ENABLED_KEY, raw => raw === 'false' ? false : raw === 'true' ? true : undefined),
+    },
+    template: {
+      defaultValue: '',
+      validate: validTemplate,
+      ...legacy(FORMAT_KEY, raw => validTemplate(raw.trim()) ? raw.trim() : undefined),
+    },
+  })
 }
 
 export type PeakClockPreference = ReturnType<typeof peakClockPreference>
@@ -154,11 +98,20 @@ const EXTRA_STYLES = `
 `
 
 export function DisplaySettings({ preference, t }: PropsLocale<typeof NS> & { preference: PeakClockPreference }) {
-  const style = useSyncExternalStore(preference.subscribe, preference.getStyle)
-  const showCountdown = useSyncExternalStore(preference.subscribe, preference.getShowCountdown)
-  const template = useSyncExternalStore(preference.subscribe, preference.getTemplate)
+  const { style, showCountdown, template } = useSyncExternalStore(preference.subscribe, preference.getSnapshot)
+  const writable = preference.isWritable()
+  const styleSave = useKnobSave<DisplayStyle>(value => preference.set('style', value))
+  const countdownSave = useKnobSave<boolean>(value => preference.set('showCountdown', value))
   const [draft, setDraft] = useState<string>()
-  const [failed, setFailed] = useState(false)
+  const formatSave = useKnobSave<string>(async value => {
+    const saved = await preference.set('template', value)
+    if (saved) setDraft(undefined)
+    return saved
+  })
+  const failure = { text: tr(t, 'saveFailed'), tone: 'alert' } as const
+  const feedback = !preference.isReady() ? 'unavailable' : !writable ? 'readOnly' : undefined
+  const canToggle = writable && countdownSave.pending === undefined
+  const canFormat = writable && formatSave.pending === undefined
   const styleId = useId()
   const inputId = useId()
   const text = draft ?? template
@@ -166,9 +119,9 @@ export function DisplaySettings({ preference, t }: PropsLocale<typeof NS> & { pr
   const preview = formatDurationTemplate(147, candidate || EXAMPLE_TEMPLATE)
 
   function saveTemplate(value: string) {
-    const saved = value === preference.getTemplate() || preference.setTemplate(value)
-    setFailed(!saved)
-    if (saved) setDraft(undefined)
+    if (!canFormat) return
+    if (value === template) setDraft(undefined)
+    else void formatSave.commit(value)
   }
 
   function commitTemplate() {
@@ -178,16 +131,16 @@ export function DisplaySettings({ preference, t }: PropsLocale<typeof NS> & { pr
   return createElement(KnobsPanel, {
     scope: SCOPE,
     heading: tr(t, 'sectionTitle'),
-    note: tr(t, 'localOnly'),
     className: 'dsh-peak-clock-settings',
     'data-dsh-peak-clock-settings': '',
     styles: EXTRA_STYLES,
-    feedback: failed ? { text: tr(t, 'saveFailed'), tone: 'alert' } : undefined,
+    feedback: feedback ? { text: tr(t, feedback) } : undefined,
   },
     createElement(KnobRow, {
       wrap: 'wide',
       icon: createElement(IconEyeOutlineMedium, { size: 16 }),
       title: tr(t, 'displayStyle'),
+      feedback: styleSave.failed ? failure : undefined,
       description: tr(t, 'displayStyleHint'),
       control: createElement(SegmentedControl<DisplayStyle>, {
         id: styleId,
@@ -197,18 +150,21 @@ export function DisplaySettings({ preference, t }: PropsLocale<typeof NS> & { pr
           { value: 'timeline', label: tr(t, 'styleTimeline'), title: tr(t, 'styleTimelineHint') },
           { value: 'text', label: tr(t, 'styleText'), title: tr(t, 'styleTextHint') },
         ],
-        onChange: (next: DisplayStyle) => setFailed(!preference.setStyle(next)),
+        disabled: !writable || styleSave.pending !== undefined,
+        onChange: next => { if (writable && next !== style) void styleSave.commit(next) },
       }),
     }),
     style === 'timeline' ? createElement(KnobRow, {
       wrap: 'wide',
       icon: createElement(IconClockOutlineMedium, { size: 16 }),
       title: tr(t, 'showCountdown'),
-      onTitleClick: () => setFailed(!preference.setShowCountdown(!preference.getShowCountdown())),
+      feedback: countdownSave.failed ? failure : undefined,
+      onTitleClick: canToggle ? () => { void countdownSave.commit(!showCountdown) } : undefined,
       description: tr(t, 'showCountdownHint'),
       control: createElement(Switch, {
         checked: showCountdown,
-        onChange: (next: boolean) => setFailed(!preference.setShowCountdown(next)),
+        disabled: !canToggle,
+        onChange: next => { if (canToggle) void countdownSave.commit(next) },
         label: tr(t, 'showCountdown'),
       }),
     }) : null,
@@ -217,6 +173,7 @@ export function DisplaySettings({ preference, t }: PropsLocale<typeof NS> & { pr
       align: 'start',
       icon: createElement(IconSlidersTwoOutlineMedium, { size: 16 }),
       title: tr(t, 'countdownFormat'),
+      feedback: formatSave.failed ? failure : undefined,
       titleFor: inputId,
       description: tr(t, 'formatHelp'),
       descriptionId: `${inputId}-help`,
@@ -233,6 +190,7 @@ export function DisplaySettings({ preference, t }: PropsLocale<typeof NS> & { pr
           id: inputId,
           className: 'dsh-pkc-input',
           value: text,
+          disabled: !canFormat,
           placeholder: tr(t, 'localizedFormat'),
           spellCheck: false,
           autoComplete: 'off',
@@ -251,7 +209,8 @@ export function DisplaySettings({ preference, t }: PropsLocale<typeof NS> & { pr
         createElement(Button, {
           ...knobResetButtonProps(tr(t, 'resetFormat'), tr(t, 'countdownFormat')),
           icon: createElement(IconRefreshOutlineRegular),
-          disabled: text === '' && template === '',
+          disabled: !canFormat || (text === '' && template === ''),
+          onPointerDown: event => event.preventDefault(),
           onClick: () => saveTemplate(''),
         }),
       ),

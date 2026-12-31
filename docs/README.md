@@ -20,10 +20,12 @@
 ## 两种显示样式与设置
 
 插件在 `sidebar.footer.action` 注册单个入口（`id: 'dsh-peak-clock'`、`order: 200`），
-在 `plugins.bundle.config` 注册包级设置面板（`key: '@miorin/dsh-peak-clock'`，
-仅 `view === 'page'` 渲染，聚合包运行时自动提取）。
-设置与侧栏共用浏览器级偏好 store（`dsh.peak-clock.display-style`、`dsh.peak-clock.show-countdown`、
-`dsh.peak-clock.countdown-format`），并通过 `storage` 事件跨窗口同步。
+在 `plugins.bundle.config` 注册包级设置面板（`key: '@miorin/dsh-peak-clock'`，仅 `view === 'page'` 渲染）。
+设置与侧栏共用 `dsh-peak-clock` 的 Cordis 表单，
+由 [`@miorin/dsh-client-preferences/profile`](https://github.com/miorin-chan/dsh-client-preferences) 同步。
+迁移时，`dsh.peak-clock.` 下的旧键 `display-style`、`show-countdown`、
+`countdown-format` 分别对应 `style`、`showCountdown`、`template`。
+空模板表示使用本地化格式。
 
 两种显示样式都独占侧栏底栏的一整行，上下各保留 8 px 空白；展开侧栏与收起窄栏共用同一规则。
 
