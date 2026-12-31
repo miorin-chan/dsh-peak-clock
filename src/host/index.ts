@@ -1,8 +1,16 @@
-/**
- * Host half of dsh-peak-clock.
- *
- * Deliberately inert: both display styles and the details settings panel run in
- * the Client module and need no Host service. The entry exists so the bundle has
- * a mountable row and a place to grow a Host half later.
- */
-export function apply(): void {}
+import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-settings'
+// Bundled from @deepseek-ai/schemastery 3.21.1-alpha.1, src/index.ts.
+import z from '@deepseek-ai/schemastery'
+
+export const Config = z.object({
+  style: z.union([z.const('timeline'), z.const('text')]).default('timeline').volatile(),
+  showCountdown: z.boolean().default(true).volatile(),
+  template: z.string().default('').volatile(),
+})
+
+export function apply(ctx: Pick<Context, 'fiber' | 'inject'>): void {
+  ctx.inject(['settings'], scope => {
+    scope.effect(() => scope.settings.configure({ auto: false }, ctx.fiber))
+  })
+}

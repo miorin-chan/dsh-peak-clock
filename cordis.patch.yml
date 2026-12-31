@@ -1,5 +1,4 @@
-# Activates the bundle. The Host half is inert; the Client half ships through
-# package.json `dsh.client` and renders Peak clock in the sidebar.
+# Display preferences belong to the same entry as the sidebar clock.
 - insert:
     - id: dsh-peak-clock
       name: '@miorin/dsh-peak-clock'
