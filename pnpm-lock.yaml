@@ -39,8 +39,8 @@ importers:
         specifier: 3.21.1-alpha.3
         version: 3.21.1-alpha.3
       '@miorin/dsh-client-preferences':
-        specifier: link:../../packages/dsh-client-preferences
-        version: link:../../packages/dsh-client-preferences
+        specifier: 0.1.1
+        version: 0.1.1
       '@miorin/dsh-plugin-knobs-ui':
         specifier: 0.1.5
         version: 0.1.5(react@19.3.1)
@@ -442,6 +442,10 @@ packages:
   '@eslint-community/regexpp@4.12.4':
     resolution: {integrity: sha512-1qH3WeISXHFS8P3QI0lntHlMrlfTh1OarxlRbPNDEkSCqoyXC3apBE7MDyRKOL8HpuW48aQtff30wvEFww/4ww==}
     engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
+
+  '@miorin/dsh-client-preferences@0.1.1':
+    resolution: {integrity: sha512-70NrHmzqRYcvrG2ovTemrkD0jox3R4XBLKU7m+v4KmQQo0OM2vgvy9YkGP+7xCQPDF7aNwvn5yYDd0G4d4B+PA==}
+    engines: {node: ^22.18.0 || >=24.11.0}
 
   '@miorin/dsh-plugin-knobs-ui@0.1.5':
     resolution: {integrity: sha512-/h3vWgZW3jdyhzcYzHjdqTVIvyd3QjiqQWOWGBSkN9ULxh9r7V1FhqweyOxdJQQ+0fMR8WMPT8dHagSZjgKCCQ==}
@@ -1052,6 +1056,8 @@ snapshots:
     optional: true
 
   '@eslint-community/regexpp@4.12.4': {}
+
+  '@miorin/dsh-client-preferences@0.1.1': {}
 
   '@miorin/dsh-plugin-knobs-ui@0.1.5(react@19.3.1)':
     dependencies:
